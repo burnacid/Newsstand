@@ -478,7 +478,14 @@ new #[Layout('layouts::reader')] #[Title('Reader')] class extends Component {
     /** @return Builder<Entry> */
     private function query(): Builder
     {
-        return app(EntryQuery::class)->for(Auth::user(), $this->parsedSource(), $this->unreadOnly(), $this->search, $this->keep, $this->period ?: null, $this->sort === 'oldest');
+        $entries = app(EntryQuery::class);
+        $source = $this->parsedSource();
+
+        return $entries->withoutDuplicates(
+            $entries->for(Auth::user(), $source, $this->unreadOnly(), $this->search, $this->keep, $this->period ?: null, $this->sort === 'oldest'),
+            Auth::user(),
+            $source,
+        );
     }
 
     private function findEntry(?int $id): ?Entry

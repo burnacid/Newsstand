@@ -6,6 +6,36 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.11.1] - 2026-11-29
+
+### Changed
+
+- **Dependencies updated**: Laravel 13.44, Fortify 1.44, Livewire 4.4.10, Symfony HTML Sanitizer 8.2 and the
+  other Composer packages within their ranges. On the front end: `@laravel/passkeys` 0.4, Vite+ 1.8 (core
+  8.3.8001), Tailwind CSS 4.3.5, `laravel-vite-plugin` 3.2, `@tailwindcss/typography` 0.5.20.
+- Tests run on **Pest 5** and **PHPUnit 13**. Browser checks use Playwright 1.65.
+
+### Security
+
+- `postcss-selector-parser` (pulled in by `@tailwindcss/typography`) is pinned to 6.1.6 through an npm override,
+  fixing a moderate CPU-exhaustion advisory (GHSA-rj75-hqrm-r3gf). `npm audit` reports no vulnerabilities.
+
+## [1.11.0] - 2026-11-29
+
+### Added
+
+- **Duplicate stories are shown once**: when several of your feeds carry the same article (for example NOS
+  "Algemeen" and "Binnenland"), All stories, folders, the watchlist, the digest and dashboard feed, folder, search
+  and watchlist widgets list it only once, as the copy that arrived first. Copies are matched by their link, ignoring
+  tracking parameters. Opening a single feed still shows everything in it.
+- Reading one copy marks the others read too (and marking unread does the same), so the hidden copy doesn't stay
+  unread in the other feed. Unread badges for All stories and folders count a shared article once.
+
+### Tests
+
+- `tests/Feature/Reader/DuplicatesTest.php`: listing per source, muted and unsubscribed copies, shared read state,
+  per-user state, unread totals, mark all read.
+
 ## [1.10.0] - 2026-11-24
 
 ### Added
@@ -377,7 +407,9 @@ First release.
 - Server-side fetches are protected against SSRF (private and reserved addresses refused, including after redirects).
 - The test suite refuses to run against a non-test database, so tests can never wipe real data.
 
-[Unreleased]: https://github.com/burnacid/Newsstand/compare/v1.10.0...HEAD
+[Unreleased]: https://github.com/burnacid/Newsstand/compare/v1.11.1...HEAD
+[1.11.1]: https://github.com/burnacid/Newsstand/compare/v1.11.0...v1.11.1
+[1.11.0]: https://github.com/burnacid/Newsstand/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/burnacid/Newsstand/compare/v1.9.0...v1.10.0
 [1.7.0]: https://github.com/burnacid/Newsstand/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/burnacid/Newsstand/compare/v1.5.0...v1.6.0

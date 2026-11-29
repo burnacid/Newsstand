@@ -49,7 +49,7 @@ new class extends Component {
     #[On('unread-changed')]
     public function refreshCounts(): void
     {
-        unset($this->counts, $this->collections, $this->watching);
+        unset($this->counts, $this->duplicates, $this->collections, $this->watching);
     }
 
     #[Computed]
@@ -98,6 +98,18 @@ new class extends Component {
     public function counts(): Collection
     {
         return app(EntryQuery::class)->unreadCounts(Auth::user());
+    }
+
+    #[Computed]
+    public function duplicates(): Collection
+    {
+        return app(EntryQuery::class)->unreadDuplicates(Auth::user());
+    }
+
+    /** Unread stories across these feeds; an article several of them carry counts once. */
+    public function unread(iterable $feedIds): int
+    {
+        return app(EntryQuery::class)->unreadTotal($this->counts, $this->duplicates, $feedIds);
     }
 
     #[Computed]
@@ -175,7 +187,7 @@ new class extends Component {
     @endphp
 
     <flux:sidebar.nav>
-        <flux:sidebar.item icon="newspaper" :href="$link('all')" :current="$current === 'all'" :badge="$this->badge($counts->sum())" wire:navigate>
+        <flux:sidebar.item icon="newspaper" :href="$link('all')" :current="$current === 'all'" :badge="$this->badge($this->unread($counts->keys()))" wire:navigate>
             {{ __('All stories') }}
         </flux:sidebar.item>
         <flux:sidebar.item icon="fire" :href="$link('top')" :current="$current === 'top'" wire:navigate>
@@ -216,19 +228,19 @@ new class extends Component {
             @foreach ($group['folders'] as $folderGroup)
                 @php($folder = $folderGroup['folder'])
                 <flux:sidebar.item icon="folder" :href="$link('folder:'.$folder->id)" :current="$current === 'folder:'.$folder->id"
-                    :badge="$this->badge($folderGroup['subscriptions']->sum(fn ($s) => $counts[$s->feed_id] ?? 0))" wire:navigate wire:key="nav-folder-{{ $folder->id }}">
+                    :badge="$this->badge($this->unread($folderGroup['subscriptions']->pluck('feed_id')))" wire:navigate wire:key="nav-folder-{{ $folder->id }}">
                     {{ $folder->name }}
                 </flux:sidebar.item>
                 @foreach ($folderGroup['subscriptions'] as $subscription)
                     <flux:sidebar.item class="ps-7" :href="$link('feed:'.$subscription->feed_id)" :current="$current === 'feed:'.$subscription->feed_id"
-                        :badge="$this->badge($counts[$subscription->feed_id] ?? 0)" wire:navigate wire:key="nav-feed-{{ $subscription->id }}">
+                        :badge="$this->badge($this->unread([$subscription->feed_id]))" wire:navigate wire:key="nav-feed-{{ $subscription->id }}">
                         {{ $subscription->displayTitle() }}
                     </flux:sidebar.item>
                 @endforeach
             @endforeach
             @foreach ($group['unfiled'] as $subscription)
                 <flux:sidebar.item :href="$link('feed:'.$subscription->feed_id)" :current="$current === 'feed:'.$subscription->feed_id"
-                    :badge="$this->badge($counts[$subscription->feed_id] ?? 0)" wire:navigate wire:key="nav-feed-{{ $subscription->id }}">
+                    :badge="$this->badge($this->unread([$subscription->feed_id]))" wire:navigate wire:key="nav-feed-{{ $subscription->id }}">
                     {{ $subscription->displayTitle() }}
                 </flux:sidebar.item>
             @endforeach
@@ -248,12 +260,12 @@ new class extends Component {
         @php($folder = $group['folder'])
         <flux:sidebar.group expandable :heading="$folder->name" class="mt-3 grid" wire:key="nav-folder-{{ $folder->id }}">
             <flux:sidebar.item icon="folder" :href="$link('folder:'.$folder->id)" :current="$current === 'folder:'.$folder->id"
-                :badge="$this->badge($group['subscriptions']->sum(fn ($s) => $counts[$s->feed_id] ?? 0))" wire:navigate>
+                :badge="$this->badge($this->unread($group['subscriptions']->pluck('feed_id')))" wire:navigate>
                 {{ __('All in :folder', ['folder' => $folder->name]) }}
             </flux:sidebar.item>
             @foreach ($group['subscriptions'] as $subscription)
                 <flux:sidebar.item :href="$link('feed:'.$subscription->feed_id)" :current="$current === 'feed:'.$subscription->feed_id"
-                    :badge="$this->badge($counts[$subscription->feed_id] ?? 0)" wire:navigate wire:key="nav-feed-{{ $subscription->id }}">
+                    :badge="$this->badge($this->unread([$subscription->feed_id]))" wire:navigate wire:key="nav-feed-{{ $subscription->id }}">
                     {{ $subscription->displayTitle() }}
                 </flux:sidebar.item>
             @endforeach
@@ -290,7 +302,7 @@ new class extends Component {
         <flux:sidebar.group expandable :heading="$this->tree['folders']->isEmpty() ? __('Feeds') : __('Unfiled')" class="mt-3 grid">
             @foreach ($this->tree['unfiled'] as $subscription)
                 <flux:sidebar.item :href="$link('feed:'.$subscription->feed_id)" :current="$current === 'feed:'.$subscription->feed_id"
-                    :badge="$this->badge($counts[$subscription->feed_id] ?? 0)" wire:navigate wire:key="nav-feed-{{ $subscription->id }}">
+                    :badge="$this->badge($this->unread([$subscription->feed_id]))" wire:navigate wire:key="nav-feed-{{ $subscription->id }}">
                     {{ $subscription->displayTitle() }}
                 </flux:sidebar.item>
             @endforeach

@@ -188,7 +188,13 @@ class WidgetContent
                 return null;
         }
 
-        return $query;
+        // An article that several of these feeds carry is shown once.
+        return match ($widget->type) {
+            'feed' => $this->query->withoutCopiesIn($query, null),
+            'folder' => $this->query->withoutCopiesIn($query, $this->feedIds($dashboard, (int) ($config['folder_id'] ?? 0))),
+            'search', 'watchlist' => $this->query->withoutCopiesIn($query, $this->feedIds($dashboard)),
+            default => $query,
+        };
     }
 
     private function watchlistEntryIds(Dashboard $dashboard): QueryBuilder

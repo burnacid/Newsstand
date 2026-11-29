@@ -88,6 +88,55 @@ class EntryQuery
     }
 
     /**
+     * Show an article that several of the source's feeds carry (or one feed lists twice) only
+     * once: the first stored copy, matched by normalized link. Read state is shared between
+     * copies (EntryStates::markRead), so the hidden ones never linger as unread. Collections
+     * list exactly what was saved and are left alone.
+     *
+     * @param  Builder<Entry>  $query  from for()
+     * @return Builder<Entry>
+     */
+    public function withoutDuplicates(Builder $query, User $user, ReaderSource $source): Builder
+    {
+        if ($source->isCollection()) {
+            return $query;
+        }
+
+        $feedIds = match ($source->type) {
+            'feed' => null,
+            'folder' => $this->subscribedFeedIds($user, $source->id),
+            default => $this->subscribedFeedIds($user),
+        };
+
+        return $this->withoutCopiesIn($query, $feedIds, $user);
+    }
+
+    /**
+     * Hide entries that have an earlier copy (same normalized link) in the given feeds.
+     *
+     * @param  Builder<Entry>  $query
+     * @param  QueryBuilder|null  $feedIds  feed id subquery; null to compare within each entry's own feed
+     * @param  User|null  $user  when given, a copy this user muted doesn't hide the others
+     * @return Builder<Entry>
+     */
+    public function withoutCopiesIn(Builder $query, ?QueryBuilder $feedIds, ?User $user = null): Builder
+    {
+        return $query->whereNotExists(fn (QueryBuilder $q) => $q
+            ->selectRaw('1')
+            ->from('entries as copy')
+            ->whereColumn('copy.url_hash', 'entries.url_hash')
+            ->whereColumn('copy.id', '<', 'entries.id')
+            ->when($feedIds === null, fn (QueryBuilder $q) => $q->whereColumn('copy.feed_id', 'entries.feed_id'))
+            ->when($feedIds !== null, fn (QueryBuilder $q) => $q->whereIn('copy.feed_id', $feedIds))
+            ->when($user !== null, fn (QueryBuilder $q) => $q->whereNotExists(fn (QueryBuilder $m) => $m
+                ->selectRaw('1')
+                ->from('entry_user as copy_eu')
+                ->whereColumn('copy_eu.entry_id', 'copy.id')
+                ->where('copy_eu.user_id', $user->id)
+                ->whereNotNull('copy_eu.muted_at'))));
+    }
+
+    /**
      * A single entry the user is allowed to read: from a subscribed feed,
      * or one they saved (starred, read later or tagged).
      */
@@ -123,6 +172,47 @@ class EntryQuery
             ->toBase()
             ->pluck('unread', 'feed_id')
             ->map(fn ($count) => (int) $count);
+    }
+
+    /**
+     * Unread entries that share their link with another unread entry in the user's feeds:
+     * the extra copies that unreadTotal() subtracts.
+     *
+     * @return Collection<int, \stdClass> rows with feed_id, url_hash
+     */
+    public function unreadDuplicates(User $user): Collection
+    {
+        $cutoff = $this->unreadCutoff();
+        $unread = fn () => DB::table('entries')
+            ->whereIn('entries.feed_id', FeedAccess::feedIds($user))
+            ->whereNotNull('entries.url_hash')
+            ->where('entries.published_at', '>=', $cutoff)
+            ->whereNotExists(fn (QueryBuilder $q) => $q
+                ->selectRaw('1')
+                ->from('entry_user as eu')
+                ->whereColumn('eu.entry_id', 'entries.id')
+                ->where('eu.user_id', $user->id)
+                ->whereNotNull('eu.read_at'));
+
+        $shared = $unread()->select('entries.url_hash')->groupBy('entries.url_hash')->havingRaw('count(*) > 1');
+
+        return $unread()->whereIn('entries.url_hash', $shared)->get(['entries.feed_id', 'entries.url_hash']);
+    }
+
+    /**
+     * Unread stories across a set of feeds, counting an article that several of them carry once.
+     *
+     * @param  Collection<int, int>  $counts  from unreadCounts()
+     * @param  Collection<int, \stdClass>  $duplicates  from unreadDuplicates()
+     * @param  iterable<int|string>  $feedIds
+     */
+    public function unreadTotal(Collection $counts, Collection $duplicates, iterable $feedIds): int
+    {
+        $feedIds = collect($feedIds)->map(fn ($id) => (int) $id)->unique()->values();
+        $copies = $duplicates->whereIn('feed_id', $feedIds->all());
+        $extra = $copies->count() - $copies->pluck('url_hash')->unique()->count();
+
+        return $feedIds->sum(fn (int $id) => $counts[$id] ?? 0) - $extra;
     }
 
     /** @return array{starred: int, later: int} */
