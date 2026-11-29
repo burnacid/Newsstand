@@ -4,16 +4,42 @@ namespace App\Services\Reader;
 
 use App\Models\Entry;
 use App\Models\User;
+use App\Services\Teams\FeedAccess;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /** Writes a user's per-entry state: read, starred, saved for later. */
 class EntryStates
 {
-    /** @param list<int> $entryIds */
+    /**
+     * Copies of the same article in the user's other feeds (same normalized link) follow
+     * along, because the reader shows only one of them (EntryQuery::withoutDuplicates).
+     *
+     * @param  list<int>  $entryIds
+     */
     public function markRead(User $user, array $entryIds, bool $read = true): void
     {
-        $this->set($user, $entryIds, 'read_at', $read);
+        $this->set($user, $this->withCopies($user, $entryIds), 'read_at', $read);
+    }
+
+    /**
+     * @param  list<int>  $entryIds
+     * @return list<int>
+     */
+    private function withCopies(User $user, array $entryIds): array
+    {
+        if ($entryIds === []) {
+            return [];
+        }
+
+        $copies = DB::table('entries')
+            ->whereIn('url_hash', DB::table('entries')->select('url_hash')->whereIn('id', $entryIds)->whereNotNull('url_hash'))
+            ->whereIn('feed_id', FeedAccess::feedIds($user))
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        return array_values(array_unique([...$entryIds, ...$copies]));
     }
 
     public function toggleStar(User $user, Entry $entry): bool

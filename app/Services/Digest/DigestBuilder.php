@@ -43,7 +43,7 @@ class DigestBuilder
             ->limit(10)
             ->get();
 
-        $highlighted = $this->query->for($user, ReaderSource::all())
+        $highlighted = $this->query->withoutDuplicates($this->query->for($user, ReaderSource::all()), $user, ReaderSource::all())
             ->whereNotNull('eu.highlight')
             ->where('entries.published_at', '>=', $since)
             ->with('feed:id,title,url')
