@@ -15,7 +15,9 @@
          The compare links at the bottom of the CHANGELOG are kept up to date.
       4. Tests on the merged main (local SQLite, never against your real database), unless -SkipTests.
       5. Commit VERSION/CHANGELOG (only if they changed) and create the annotated tag vX.Y.Z.
-      6. docker build (linux/amd64) tagged X.Y.Z, X.Y, X and latest (prereleases: X.Y.Z only).
+      6. docker build for linux/amd64 and linux/arm64 (one multi-platform image), tagged X.Y.Z,
+         X.Y, X and latest (prereleases: X.Y.Z only). Needs Docker Desktop's containerd image store
+         (Settings > General > "Use containerd for pulling and storing images"), checked in step 1.
       7. docker push; merge main back into development (so it has the version commit);
          git push main, the tag and development; then a GitHub release whose notes are the
          CHANGELOG section for this version. You end up back on development.
@@ -63,7 +65,8 @@ param(
     # Docker Hub repository.
     [string] $Image = 'burnacid/newsstand',
 
-    [string] $Platform = 'linux/amd64',
+    # Platforms to build, comma-separated. Several need the containerd image store (checked in preflight).
+    [string] $Platform = 'linux/amd64,linux/arm64',
 
     # Don't move the "latest" Docker tag (e.g. when releasing a fix for an older line).
     [switch] $NoLatest,
@@ -171,6 +174,21 @@ foreach ($tool in 'git', 'docker', 'gh', 'php') {
 
 if ((Get-NativeOutput docker @('info', '--format', '{{.ServerVersion}}')).Code -ne 0) {
     Stop-Release 'Docker is not running. Start Docker Desktop and try again.'
+}
+
+# A multi-platform image (amd64 + arm64) can only be kept locally, and then pushed, with the containerd image store.
+if ($Platform.Contains(',')) {
+    $driver = (Get-NativeOutput docker @('info', '--format', '{{json .DriverStatus}}')).Text
+    if ($driver -notmatch 'containerd') {
+        Stop-Release "Building for $Platform needs Docker's containerd image store (Docker Desktop: Settings > General > 'Use containerd for pulling and storing images'). Or release one platform: -Platform linux/amd64."
+    }
+
+    $builder = (Get-NativeOutput docker @('buildx', 'inspect')).Text
+    foreach ($target in $Platform.Split(',')) {
+        if ($builder -notmatch [regex]::Escape($target.Trim())) {
+            Stop-Release "The Docker builder can't build for $($target.Trim()) (see 'docker buildx inspect')."
+        }
+    }
 }
 
 if ((Get-NativeOutput gh @('auth', 'status')).Code -ne 0) {

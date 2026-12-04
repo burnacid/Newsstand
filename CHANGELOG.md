@@ -6,6 +6,43 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.13.0] - 2026-12-04
+
+### Added
+
+- **Backups**: `php artisan newsstand:backup` writes the whole database to one compressed file in
+  `storage/app/backups` (or a file or folder you name). The scheduler makes one every night at 02:30 and keeps the
+  newest 7 (`NEWSSTAND_BACKUP_DAILY`, `NEWSSTAND_BACKUP_KEEP`). The file doesn't depend on the database: a PostgreSQL
+  backup restores into PostgreSQL, MySQL/MariaDB or SQLite, so it also moves an install between them. Sessions,
+  cache and queued jobs are left out.
+- **Restore**: `php artisan newsstand:restore <file>` restores a backup into an empty database, or with `--wipe`
+  into one it empties first. It shows the backup's version and date and asks before it starts; restores everything in
+  one transaction (a failed restore leaves no half-restored data); refuses incomplete files and backups from a newer
+  Newsstand; warns when this server's `APP_KEY` differs from the backup's (push keys and two-factor secrets need it);
+  and runs the newer migrations afterwards when the backup is older than the install.
+- **Backups on Administration → Health**: when the last backup ran and how big it was; a warning when nightly
+  backups are on but none ran in the last day.
+- **arm64 Docker image**: `burnacid/newsstand` is published for linux/amd64 and linux/arm64 (Raspberry Pi 4 and 5,
+  ARM servers, Apple Silicon). The release script builds both by default.
+
+### Changed
+
+- The production docs describe backups and restore with the new commands; `pg_dump` from the database container
+  still works for PostgreSQL-to-PostgreSQL copies.
+- Docker builds run the Composer and front-end stages natively on the build machine for every target platform, so
+  the arm64 image doesn't build them under emulation.
+
+### Tests
+
+- The test suite now also runs on **PostgreSQL 18 in CI**, next to SQLite: full-text search, the database-size
+  queries and backup/restore get tested there. CI uses Node 24.
+- Found why the suite needed more and more memory: without OPcache, PHP compiles every Blade and Livewire file again
+  each time a test renders it and keeps the compiled code. CI now runs with OPcache (about 40 MB instead of 130 MB);
+  the README explains how to turn it on locally. `phpunit.xml` keeps allowing 512 MB for machines without it.
+- `tests/Feature/Admin/BackupTest.php`: table order with tables that point at each other, a full round trip into a
+  separate SQLite database, refusing non-empty databases, newer and incomplete backups, restoring an older backup,
+  pruning, the commands and the Health card.
+
 ## [1.12.0] - 2026-12-04
 
 ### Added
