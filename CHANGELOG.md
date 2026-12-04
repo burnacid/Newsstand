@@ -483,7 +483,8 @@ First release.
 - Server-side fetches are protected against SSRF (private and reserved addresses refused, including after redirects).
 - The test suite refuses to run against a non-test database, so tests can never wipe real data.
 
-[Unreleased]: https://github.com/burnacid/Newsstand/compare/v1.12.0...HEAD
+[Unreleased]: https://github.com/burnacid/Newsstand/compare/v1.13.0...HEAD
+[1.13.0]: https://github.com/burnacid/Newsstand/compare/v1.12.0...v1.13.0
 [1.12.0]: https://github.com/burnacid/Newsstand/compare/v1.11.1...v1.12.0
 [1.11.1]: https://github.com/burnacid/Newsstand/compare/v1.11.0...v1.11.1
 [1.11.0]: https://github.com/burnacid/Newsstand/compare/v1.10.0...v1.11.0
