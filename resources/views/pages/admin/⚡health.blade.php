@@ -48,6 +48,23 @@ new #[Title('Health · Administration')] class extends Component {
             'feed_errors' => Feed::where('error_count', '>', 0)->whereHas('subscriptions')->count(),
             'nvd_pending' => Cve::whereNull('cvss_score')->whereHas('entries', fn ($q) => $q->where('published_at', '>=', now()->subDays(30)))->count(),
             'nvd_key' => (bool) config('newsstand.security.nvd_api_key'),
+            'backup' => $this->lastBackup(),
+        ];
+    }
+
+    /** @return array{at: ?Carbon, ok: bool, daily: bool, bytes: int} */
+    private function lastBackup(): array
+    {
+        $last = Setting::get('backup.last');
+        $at = is_array($last) && isset($last['at']) ? Carbon::parse($last['at']) : null;
+        $daily = (bool) config('newsstand.backup.daily');
+
+        return [
+            'at' => $at,
+            'daily' => $daily,
+            'bytes' => (int) (is_array($last) ? ($last['bytes'] ?? 0) : 0),
+            // Nightly backups should be at most a day old; without them, any backup at all is fine.
+            'ok' => $daily ? $at !== null && $at->greaterThan(now()->subHours(26)) : true,
         ];
     }
 
@@ -186,6 +203,11 @@ new #[Title('Health · Administration')] class extends Component {
                 [__('CISA KEV'), $c['kev']['ok'], $c['kev']['at'] ? __(':count entries, synced :time', ['count' => number_format($c['kev']['count']), 'time' => $c['kev']['at']->diffForHumans()]) : __('not synced yet')],
                 [__('NVD scores'), $c['nvd_pending'] < 50, trans_choice(':count CVE waiting for a score|:count CVEs waiting for a score', $c['nvd_pending']).($c['nvd_key'] ? '' : ' · '.__('no API key'))],
                 [__('Feeds'), $c['feed_errors'] === 0, trans_choice(':count feed with errors|:count feeds with errors', $c['feed_errors'])],
+                [__('Backups'), $c['backup']['ok'], match (true) {
+                    $c['backup']['at'] !== null => __('last :time (:size)', ['time' => $c['backup']['at']->diffForHumans(), 'size' => Number::fileSize($c['backup']['bytes'], 1)]).($c['backup']['daily'] ? '' : ' · '.__('nightly backups are off')),
+                    $c['backup']['daily'] => __('none yet; the first runs tonight at 02:30'),
+                    default => __('nightly backups are off (NEWSSTAND_BACKUP_DAILY)'),
+                }],
             ])
             @foreach ($cards as [$label, $ok, $detail])
                 <div class="flex items-start gap-3 rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-800/60" data-test="health-card">

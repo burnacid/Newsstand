@@ -18,7 +18,8 @@
         </include>
     </source>
     <php>
-        <!-- The whole suite runs in one process and needs more than PHP's default 128M (about 130M at v1.12.0). -->
+        <!-- Without OPcache (opcache.enable_cli=1), PHP recompiles every Blade and Livewire file a test renders and keeps
+             the code: the suite then needs about 130M, more than PHP's default 128M. With OPcache it stays near 40M. -->
         <ini name="memory_limit" value="512M"/>
         <env name="APP_ENV" value="testing"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>

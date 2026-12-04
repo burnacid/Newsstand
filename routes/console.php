@@ -16,14 +16,19 @@ use App\Models\User;
 use App\Services\Alerts\PushService;
 use App\Services\Digest\DigestBuilder;
 use App\Services\Feeds\FeedRefresher;
+use App\Services\Maintenance\BackupSchema;
+use App\Services\Maintenance\DatabaseBackup;
+use App\Services\Maintenance\DatabaseRestore;
 use App\Services\Maintenance\DatabaseStats;
 use App\Services\Maintenance\EntryPruner;
 use App\Services\Security\ArticleScanner;
 use App\Services\Security\KevSync;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schedule;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Number;
 use Illuminate\Support\Str;
 use Minishlink\WebPush\VAPID;
@@ -78,6 +83,77 @@ Artisan::command('entries:prune', function (EntryPruner $pruner) {
 
     $this->info("Pruned {$result['deleted']} entries older than {$result['days']} days and {$result['clusters']} empty story groups; kept {$result['kept']} that someone starred, saved, tagged or annotated.");
 })->purpose('Delete old entries that nobody starred, saved, tagged or annotated');
+
+Artisan::command('newsstand:backup {path? : File or folder to write to (default: storage/app/backups)} {--keep= : Then keep only this many backups in storage/app/backups}', function (DatabaseBackup $backup) {
+    $result = $backup->write(is_string($path = $this->argument('path')) ? $path : null);
+    $this->info('Backed up '.number_format($result['rows']).' rows from '.count($result['counts']).' tables to '.$result['path'].' ('.Number::fileSize($result['bytes'], 1).').');
+
+    if (($keep = $this->option('keep')) !== null) {
+        $deleted = DatabaseBackup::prune((int) $keep);
+        if ($deleted !== []) {
+            $this->line('Deleted '.count($deleted).' older backup(s).');
+        }
+    }
+
+    $this->comment('Keep APP_KEY with your backups: without it, push keys and two-factor secrets in the backup can’t be read.');
+
+    return 0;
+})->purpose('Back up the database to one compressed file (any supported database can restore it)');
+
+Artisan::command('newsstand:restore {file : A file made by newsstand:backup} {--wipe : Drop every table in the database first} {--force : Don’t ask for confirmation}', function (DatabaseRestore $restore) {
+    $file = $this->argument('file');
+    if (! is_string($file)) {
+        return 1;
+    }
+
+    try {
+        $header = $restore->header($file);
+    } catch (RuntimeException $e) {
+        $this->error($e->getMessage());
+
+        return 1;
+    }
+
+    $database = DB::connection()->getDatabaseName();
+    $this->line("Backup from Newsstand {$header['version']} ({$header['driver']}), made ".Carbon::parse($header['created_at'])->toDayDateTimeString().'.');
+    $this->line('Restore into: '.DB::getDriverName()." database {$database}".($this->option('wipe') ? ', after dropping every table in it.' : '.'));
+
+    if ($header['key_check'] !== BackupSchema::keyCheck()) {
+        $this->warn('This server’s APP_KEY differs from the one the backup was made with: encrypted settings (push keys) and two-factor secrets won’t be readable. Set the original APP_KEY first if you have it.');
+    }
+
+    if (! $this->option('force') && ! $this->confirm('Continue?')) {
+        return 1;
+    }
+
+    if ($this->option('wipe')) {
+        Schema::dropAllTables();
+        $this->line('Dropped every table.');
+    }
+
+    if ($problems = $restore->problems($header)) {
+        foreach ($problems as $problem) {
+            $this->error($problem);
+        }
+
+        return 1;
+    }
+
+    try {
+        $counts = $restore->restore($file, progress: fn (string $table, int $rows) => $this->line("  {$table}: ".number_format($rows)));
+    } catch (Throwable $e) {
+        $this->error('Restore failed, nothing was restored: '.$e->getMessage());
+
+        return 1;
+    }
+
+    $this->info('Restored '.number_format(array_sum($counts)).' rows.');
+
+    // A backup from an older Newsstand: bring the schema (and data migrations) up to this version.
+    $this->call('migrate', ['--force' => true]);
+
+    return 0;
+})->purpose('Restore a newsstand:backup file into an empty database');
 
 Artisan::command('storage:snapshot', function (DatabaseStats $stats) {
     $snapshot = $stats->snapshot();
@@ -233,6 +309,8 @@ Schedule::command('security:sync-kev')->dailyAt('06:15');
 Schedule::command('security:enrich')->hourly();
 Schedule::command('entries:prune')->dailyAt('03:30');
 Schedule::command('storage:snapshot')->dailyAt('04:00');
+Schedule::command('newsstand:backup', ['--keep' => config('newsstand.backup.keep')])->dailyAt('02:30')
+    ->when(fn () => config('newsstand.backup.daily'))->withoutOverlapping();
 // Safety nets: stories whose processing job failed, alerts left pending by a crash.
 Schedule::command('signals:process', ['--days' => 2])->hourlyAt(20)->withoutOverlapping();
 Schedule::command('alerts:retry-pending')->everyFifteenMinutes()->withoutOverlapping();

@@ -62,6 +62,8 @@ The screenshots use sample data with fictional outlets, vendors and CVEs (see [S
   and shows an offline page without a connection. Share a link to Newsstand from your phone to subscribe to that
   site. Pages are never cached on the device, only the app's static files. Needs HTTPS (or `localhost`).
 
+What's coming next is in the [roadmap](ROADMAP.md).
+
 ## Local development
 
 Requirements: PHP 8.4+, Composer, Node 24+.
@@ -94,6 +96,10 @@ docker compose exec -e DB_CONNECTION=pgsql -e DB_HOST=pgsql -e DB_DATABASE=testi
 php vendor/bin/phpstan analyse         # static analysis (Larastan)
 ```
 
+Tests run faster and in far less memory with OPcache on for the command line: add `zend_extension=opcache` and
+`opcache.enable_cli=1` to your `php.ini` (or run `php -d opcache.enable_cli=1 vendor/bin/pest` where OPcache is
+already loaded). Without it the suite needs about 130 MB; `phpunit.xml` allows 512 MB.
+
 The test suite refuses to run against a non-test database. If it complains, you probably cached the config:
 run `php artisan optimize:clear`.
 
@@ -116,7 +122,7 @@ node tests/Browser/screenshots.mjs http://127.0.0.1:8011               # refresh
 ## Production
 
 The image is published on Docker Hub as [`burnacid/newsstand`](https://hub.docker.com/r/burnacid/newsstand)
-(tags `1.0.0`, `1.0`, `1`, `latest`; amd64). The compose stack runs it as the app, a Horizon queue worker and
+(tags `1.0.0`, `1.0`, `1`, `latest`; amd64 and arm64). The compose stack runs it as the app, a Horizon queue worker and
 the scheduler, with PostgreSQL and Redis. You only need `docker-compose.production.yml` and `.env.production.example`
 from this repository.
 
@@ -149,15 +155,30 @@ docker compose --env-file .env.production -f docker-compose.production.yml exec 
 The container prepares it on start: it creates Laravel's folders and gives them to `www-data` (uid 33), then
 runs as that user. Run one-off commands as that user too: `docker compose ... exec -u www-data app php artisan ...`.
 
-**Backups:** everything lives in the `pgdata` volume. For example, nightly:
+**Backups:** the scheduler makes a backup every night at 02:30 into `storage/app/backups` and keeps the newest 7
+(`NEWSSTAND_BACKUP_DAILY`, `NEWSSTAND_BACKUP_KEEP`); Administration → Health shows the last one. A backup is one
+compressed file with every user, subscription, read state, tag, rule, dashboard, team, setting and stored story. It
+doesn't depend on the database: a PostgreSQL backup restores into PostgreSQL, MySQL/MariaDB or SQLite, so it also
+moves an install from one to another.
+
+The backups sit on the same server, so copy them somewhere else too. **Keep `APP_KEY` with them**: push keys and
+two-factor secrets in the backup are encrypted with it.
 
 ```bash
-docker compose --env-file .env.production -f docker-compose.production.yml exec -T pgsql \
-  pg_dump -U newsstand newsstand | gzip > newsstand-$(date +%F).sql.gz
+# Make one now and copy it off the server
+docker compose --env-file .env.production -f docker-compose.production.yml exec -u www-data app php artisan newsstand:backup
+docker compose --env-file .env.production -f docker-compose.production.yml cp app:/app/storage/app/backups ./backups
+
+# Restore: stop the workers, restore into an emptied database, start everything again
+docker compose --env-file .env.production -f docker-compose.production.yml stop horizon scheduler
+docker compose --env-file .env.production -f docker-compose.production.yml exec -u www-data app   php artisan newsstand:restore storage/app/backups/newsstand-2026-12-04-023000.ndjson.gz --wipe
+docker compose --env-file .env.production -f docker-compose.production.yml up -d
 ```
 
-Feed content can always be fetched again; what matters in a backup is users, subscriptions, read state, tags,
-rules and dashboards.
+`newsstand:restore` shows what it is about to restore and asks before it starts. `--wipe` drops every table in the
+database first; without it, restore only goes into an empty database. Restoring a backup from an older Newsstand is
+fine: the restore runs the newer migrations afterwards. A backup from a newer Newsstand is refused until you upgrade.
+`pg_dump` from the `pgsql` container still works as well, for PostgreSQL-to-PostgreSQL copies.
 
 **MySQL / MariaDB:** set `DB_CONNECTION=mysql` or `mariadb`. Everything works; search uses simple text
 matching instead of PostgreSQL's full-text index.
@@ -172,6 +193,8 @@ All Newsstand settings are in `config/newsstand.php`, most with an environment v
 | `NEWSSTAND_USER_AGENT` | `Newsstand/1.0 (+self-hosted RSS reader)` | How Newsstand identifies itself to sites |
 | `NEWSSTAND_BLOCK_PRIVATE_HOSTS` | `true` | Refuse feeds on private / LAN addresses (SSRF protection) |
 | `NEWSSTAND_RETENTION_DAYS` | `90` | Delete older stories nightly (starred, saved, tagged and annotated are kept); also under Administration → Settings |
+| `NEWSSTAND_BACKUP_DAILY` | `true` | Nightly backup at 02:30 into `storage/app/backups` (see Backups) |
+| `NEWSSTAND_BACKUP_KEEP` | `7` | How many nightly backups to keep |
 | `NEWSSTAND_UNREAD_MAX_AGE_DAYS` | `30` | Older stories never count as unread |
 | `NVD_API_KEY` | none | Higher NVD rate limits for CVSS lookups ([request one](https://nvd.nist.gov/developers/request-an-api-key)) |
 | `NEWSSTAND_KEV_URL` | CISA's official GitHub copy | Source of the Known Exploited Vulnerabilities catalog |

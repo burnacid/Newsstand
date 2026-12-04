@@ -62,6 +62,21 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Backups
+    |--------------------------------------------------------------------------
+    |
+    | A nightly `php artisan newsstand:backup` into storage/app/backups, keeping
+    | the newest few. Copy them off the server too: they're on the same disk.
+    |
+    */
+
+    'backup' => [
+        'daily' => (bool) env('NEWSSTAND_BACKUP_DAILY', true),
+        'keep' => max(1, (int) env('NEWSSTAND_BACKUP_KEEP', 7)),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Reader
     |--------------------------------------------------------------------------
     |
