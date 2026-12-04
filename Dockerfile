@@ -17,7 +17,7 @@ COPY . .
 RUN composer dump-autoload --no-dev --optimize --classmap-authoritative --no-scripts
 
 # --- Front-end assets ---------------------------------------------------------
-FROM --platform=$BUILDPLATFORM node:24-alpine AS assets
+FROM --platform=$BUILDPLATFORM node:25-alpine AS assets
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
