@@ -133,19 +133,20 @@ class DemoSeeder extends Seeder
         return $feed;
     }
 
-    /** Fictional CVEs with scores and KEV status, as if NVD and CISA had been synced. */
+    /** Fictional CVEs with scores, EPSS and KEV status, as if NVD, FIRST and CISA had been synced. */
     private function scoreCves(): void
     {
         foreach ([
-            ['CVE-2026-41021', 9.8, 'critical', true, 'Northgate', 'SecureLink VPN', 'Authentication bypass in the SecureLink VPN web portal lets a remote attacker run commands as root.'],
-            ['CVE-2026-41022', 7.5, 'high', false, 'Northgate', 'SecureLink VPN', 'Path traversal in the SecureLink VPN file download handler.'],
-            ['CVE-2026-38877', 8.8, 'high', true, 'Halcyon', 'Mail Gateway', 'Crafted attachments trigger remote code execution in the Halcyon Mail Gateway scanner.'],
-            ['CVE-2026-39510', 6.1, 'medium', false, 'Orbitra', 'CMS', 'Stored cross-site scripting in the Orbitra CMS comment editor.'],
-            ['CVE-2026-40333', 9.1, 'critical', false, 'Kestrel', 'Edge Router', 'Hard-coded maintenance credentials in Kestrel Edge Router firmware.'],
-        ] as [$id, $score, $severity, $kev, $vendor, $product, $description]) {
+            ['CVE-2026-41021', 9.8, 0.9412, 'critical', true, 'Northgate', 'SecureLink VPN', 'Authentication bypass in the SecureLink VPN web portal lets a remote attacker run commands as root.'],
+            ['CVE-2026-41022', 7.5, 0.1837, 'high', false, 'Northgate', 'SecureLink VPN', 'Path traversal in the SecureLink VPN file download handler.'],
+            ['CVE-2026-38877', 8.8, 0.6120, 'high', true, 'Halcyon', 'Mail Gateway', 'Crafted attachments trigger remote code execution in the Halcyon Mail Gateway scanner.'],
+            ['CVE-2026-39510', 6.1, 0.0021, 'medium', false, 'Orbitra', 'CMS', 'Stored cross-site scripting in the Orbitra CMS comment editor.'],
+            ['CVE-2026-40333', 9.1, 0.0464, 'critical', false, 'Kestrel', 'Edge Router', 'Hard-coded maintenance credentials in Kestrel Edge Router firmware.'],
+        ] as [$id, $score, $epss, $severity, $kev, $vendor, $product, $description]) {
             $cve = Cve::updateOrCreate(['cve_id' => $id], [
                 'cvss_score' => $score, 'severity' => $severity, 'description' => $description,
-                'published_at' => now()->subDays(2), 'nvd_checked_at' => now(),
+                'published_at' => now()->subDays(2), 'nvd_checked_at' => now(), 'scored_at' => now()->subDay(),
+                'epss_score' => $epss, 'epss_percentile' => min(0.999, $epss + 0.35), 'epss_date' => now(), 'epss_checked_at' => now(),
                 'in_kev' => $kev, 'kev_vendor' => $kev ? $vendor : null, 'kev_product' => $kev ? $product : null,
                 'kev_added_on' => $kev ? now()->subDay() : null, 'kev_due_on' => $kev ? now()->addWeeks(3) : null,
             ]);

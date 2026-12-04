@@ -6,6 +6,31 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.14.0] - 2026-12-04
+
+### Added
+
+- **EPSS scores** from FIRST: the chance a CVE is exploited in the next 30 days, updated daily
+  (`php artisan security:sync-epss`, hourly for CVEs not checked that day, 100 per request). They show on CVE pages
+  (with how the CVE ranks against all others), as badges on the Vulnerabilities page and under opened stories, and
+  in story lists when exploitation is likely (10% or more) and CISA doesn't already list the CVE as exploited.
+- **"Likely exploited" filter** on the Vulnerabilities page: CVEs with an EPSS of 10% or more, likeliest first.
+- **Rule condition "Exploit chance (EPSS) at least … %"** and a preset "Likely to be exploited (EPSS 10%+)". When a
+  score goes up, recent stories are checked against these rules again.
+- **Timeline on CVE pages**: published as a CVE, the first vendor advisory and the first story in your feeds, scored
+  by NVD, added to CISA KEV (and how many days after publication), and CISA's fix deadline, marked when it's still
+  ahead.
+- **Watchlist matching by CPE**: in a watchlist item's edit dialog, pick the exact products NVD lists for it (with
+  how many CVEs each has), or paste a CPE. NVD's product data then matches only those, so look-alikes stop matching
+  ("IOS" no longer covers "IOS XR") and renamed products can be included under their old name and vendor. CISA KEV,
+  which has no CPEs, is still matched by name. Items without CPEs work as before.
+
+### Changed
+
+- Top stories rank stories about CVEs with a high EPSS score higher (less than CISA KEV, which reports exploitation
+  that already happened).
+- The roadmap's next release, the sync API for mobile RSS apps, moved to v1.15.
+
 ## [1.13.0] - 2026-12-04
 
 ### Added
@@ -483,7 +508,8 @@ First release.
 - Server-side fetches are protected against SSRF (private and reserved addresses refused, including after redirects).
 - The test suite refuses to run against a non-test database, so tests can never wipe real data.
 
-[Unreleased]: https://github.com/burnacid/Newsstand/compare/v1.13.0...HEAD
+[Unreleased]: https://github.com/burnacid/Newsstand/compare/v1.14.0...HEAD
+[1.14.0]: https://github.com/burnacid/Newsstand/compare/v1.13.0...v1.14.0
 [1.13.0]: https://github.com/burnacid/Newsstand/compare/v1.12.0...v1.13.0
 [1.12.0]: https://github.com/burnacid/Newsstand/compare/v1.11.1...v1.12.0
 [1.11.1]: https://github.com/burnacid/Newsstand/compare/v1.11.0...v1.11.1

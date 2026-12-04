@@ -22,6 +22,7 @@ use App\Services\Maintenance\DatabaseRestore;
 use App\Services\Maintenance\DatabaseStats;
 use App\Services\Maintenance\EntryPruner;
 use App\Services\Security\ArticleScanner;
+use App\Services\Security\EpssSync;
 use App\Services\Security\KevSync;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
@@ -168,6 +169,12 @@ Artisan::command('security:sync-kev', function (KevSync $kev) {
     $this->info("KEV catalog: {$result['total']} known exploited vulnerabilities ({$result['new']} new).");
 })->purpose('Import CISA\'s Known Exploited Vulnerabilities catalog');
 
+Artisan::command('security:sync-epss {--all : Check every CVE now, also those checked today}', function (EpssSync $epss) {
+    $result = $epss->sync(all: (bool) $this->option('all'));
+    Setting::set('epss.last_synced_at', now()->toIso8601String());
+    $this->info("EPSS: checked {$result['checked']} CVE(s), {$result['scored']} scored by FIRST, {$result['raised']} went up.");
+})->purpose('Fetch EPSS exploit-likelihood scores from FIRST for CVEs not checked today');
+
 Artisan::command('security:enrich {--all : Re-check every CVE mentioned in the last 30 days, now}', function () {
     $cves = Cve::query()
         ->whereHas('entries', fn ($q) => $q->where('published_at', '>=', now()->subDays(30)))
@@ -307,6 +314,7 @@ Schedule::call(fn () => Setting::set('scheduler.last_run_at', now()->toIso8601St
 Schedule::command('digest:send')->hourlyAt(0);
 Schedule::command('security:sync-kev')->dailyAt('06:15');
 Schedule::command('security:enrich')->hourly();
+Schedule::command('security:sync-epss')->hourlyAt(40)->withoutOverlapping();
 Schedule::command('entries:prune')->dailyAt('03:30');
 Schedule::command('storage:snapshot')->dailyAt('04:00');
 Schedule::command('newsstand:backup', ['--keep' => config('newsstand.backup.keep')])->dailyAt('02:30')

@@ -20,7 +20,7 @@ use Livewire\WithPagination;
 new #[Title('Vulnerabilities')] class extends Component {
     use WithPagination;
 
-    /** mentioned | kev | critical | high | kev_new | mine */
+    /** mentioned | kev | likely | critical | high | kev_new | mine */
     #[Url(except: 'mentioned')]
     public string $filter = 'mentioned';
 
@@ -64,6 +64,8 @@ new #[Title('Vulnerabilities')] class extends Component {
                 ->orderByDesc('kev_added_on');
         } else {
             $query->joinSub($mentions, 'm', 'm.cve_id', '=', 'cves.id')
+                // Likely to be exploited, by FIRST's EPSS: the likeliest first.
+                ->when($this->filter === 'likely', fn (Builder $q) => $q->where('epss_score', '>=', Cve::EPSS_LIKELY)->orderByDesc('epss_score'))
                 ->when($this->filter === 'kev', fn (Builder $q) => $q->where('in_kev', true))
                 ->when($this->filter === 'critical', fn (Builder $q) => $q->where('cvss_score', '>=', 9))
                 ->when($this->filter === 'high', fn (Builder $q) => $q->where('cvss_score', '>=', 7))
@@ -111,7 +113,7 @@ new #[Title('Vulnerabilities')] class extends Component {
 <div class="mx-auto w-full max-w-6xl space-y-6">
     <div>
         <flux:heading size="xl" level="1">{{ __('Vulnerabilities') }}</flux:heading>
-        <flux:text class="mt-1">{{ __('CVEs mentioned in your feeds, with severity from NVD and exploitation status from CISA.') }}</flux:text>
+        <flux:text class="mt-1">{{ __('CVEs mentioned in your feeds, with severity from NVD, exploitation status from CISA and the chance of exploitation from FIRST (EPSS).') }}</flux:text>
     </div>
 
     {{-- Stats --}}
@@ -145,6 +147,7 @@ new #[Title('Vulnerabilities')] class extends Component {
         <flux:radio.group wire:model.live="filter" variant="segmented" size="sm">
             <flux:radio value="mentioned" :label="__('All mentioned')" />
             <flux:radio value="kev" :label="__('Exploited')" />
+            <flux:radio value="likely" :label="__('Likely exploited')" data-test="filter-likely" />
             <flux:radio value="critical" :label="__('Critical')" />
             <flux:radio value="high" :label="__('High+')" />
             <flux:radio value="kev_new" :label="__('New in KEV')" />
@@ -173,6 +176,10 @@ new #[Title('Vulnerabilities')] class extends Component {
                         <flux:badge size="sm" :color="$cve->color()">{{ ucfirst($cve->severity) }} {{ number_format($cve->cvss_score, 1) }}</flux:badge>
                     @else
                         <flux:badge size="sm" color="zinc">{{ __('Not scored yet') }}</flux:badge>
+                    @endif
+                    @if ($cve->epss_score !== null)
+                        <flux:badge size="sm" :color="$cve->epssColor()" data-test="epss-{{ $cve->cve_id }}"
+                            :title="__(':chance chance of exploitation in the next 30 days (FIRST EPSS, higher than :percentile% of CVEs)', ['chance' => $cve->epssLabel(), 'percentile' => floor(($cve->epss_percentile ?? 0) * 100)])">EPSS {{ $cve->epssLabel() }}</flux:badge>
                     @endif
                     @if ($cve->in_kev)
                         <flux:badge size="sm" color="red" variant="solid" icon="fire">{{ __('Exploited') }}</flux:badge>

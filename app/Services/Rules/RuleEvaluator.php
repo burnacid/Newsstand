@@ -267,6 +267,7 @@ class RuleEvaluator
             'folder' => $folderId !== null && (int) $value === $folderId,
             'has_cve' => $entry->cves->isNotEmpty(),
             'cvss' => $entry->cves->contains(fn ($cve) => $cve->cvss_score !== null && $cve->cvss_score >= (float) $value),
+            'epss' => $entry->cves->contains(fn ($cve) => $cve->epss_score !== null && round($cve->epss_score * 100, 3) >= (float) $value),
             'kev' => $entry->cves->contains('in_kev', true),
             'watchlist' => $this->onWatchlist($entry, $rule),
             'sources' => ($entry->cluster->size ?? 1) >= max(2, (int) $value),
