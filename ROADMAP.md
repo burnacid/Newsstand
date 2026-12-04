@@ -1,9 +1,9 @@
 # Roadmap
 
-What's planned for Newsstand after v1.14.0, in the order it's likely to ship. Plans change: this is a direction,
+What's planned for Newsstand after v1.15.0, in the order it's likely to ship. Plans change: this is a direction,
 not a promise. What actually shipped is in [CHANGELOG.md](CHANGELOG.md).
 
-## v1.15: Reading on your phone
+## v1.16: Reading on your phone
 
 - **Sync API for mobile RSS apps**: the Google Reader API (used by Reeder, NetNewsWire, FeedMe, Read You and
   others), so read, starred and saved state stays in step between the app and Newsstand.
@@ -23,12 +23,11 @@ Ideas that are wanted but not scheduled yet.
 - **Feed reading statistics**: how many stories of each feed you open versus skip, with a hint to unsubscribe from
   feeds you never read.
 - **Undo** for "mark all as read" and for muting a story.
-- **Tidier code**: split the largest pages (dashboards, team page, reader) and `RuleEvaluator` into smaller parts,
-  each time a feature touches them rather than as a project of its own.
 
 ## Not planned
 
 - **AI features** (summaries, chat, generated tags). Newsstand shows what your sources wrote.
 - **Getting around sites' bot protection.** Sites that refuse automated readers (for example cisa.gov's own pages,
-  Oracle's security alerts, cyber.gov.au) aren't scraped or worked around. Where an official copy exists elsewhere,
-  as with CISA KEV on GitHub, Newsstand uses that instead.
+  Oracle's security alerts, cyber.gov.au) aren't scraped, and challenges aren't solved or browsers imitated. Where an
+  official copy exists elsewhere, Newsstand uses that instead (CISA KEV and CISA's CSAF advisories on GitHub), and
+  admins can set a feed's request headers for sites that ask for a particular User-Agent or a key.

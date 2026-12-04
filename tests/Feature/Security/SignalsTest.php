@@ -52,6 +52,15 @@ it('finds CVE identifiers, including long ones', function () {
         ->toBe(['CVE-2024-3400', 'CVE-2026-129448']);
 });
 
+it('finds CVEs right after a closing tag', function () {
+    Queue::fake();
+    $entry = newsEntry($this->feedA, 'Patch Tuesday', ['content' => '<h3>Fixes</h3><ul><li><strong>CVE-2026-1111</strong></li></ul>']);
+
+    app(CveExtractor::class)->extract($entry);
+
+    expect($entry->cves()->pluck('cves.cve_id')->all())->toBe(['CVE-2026-1111']);
+});
+
 it('links CVEs to stories and queues an NVD lookup for new ones', function () {
     Queue::fake();
     $entry = newsEntry($this->feedA, 'PAN-OS flaw CVE-2024-3400 exploited', ['content' => '<p>Also see CVE-2023-4966.</p>']);

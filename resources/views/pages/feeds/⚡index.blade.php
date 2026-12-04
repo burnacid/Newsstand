@@ -7,9 +7,11 @@ use App\Models\Feed;
 use App\Models\Folder;
 use App\Models\Subscription;
 use App\Models\Tag;
+use App\Services\Feeds\AdvisoryCatalog;
 use App\Services\Feeds\FeedDiscovery;
 use App\Services\Feeds\FeedRefresher;
 use App\Services\Feeds\OpmlService;
+use App\Support\RequestHeaders;
 use Flux\Flux;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -27,6 +29,9 @@ new #[Title('Feeds')] class extends Component {
     // Subscribe form
     public string $url = '';
     public string $folderId = '';
+
+    /** Admins only: extra request headers for a site that refuses the first request ("Name: value" lines). */
+    public string $headers = '';
 
     /** Opened through "Share to Newsstand" (/share), with the shared address filled in. */
     public bool $shared = false;
@@ -61,6 +66,7 @@ new #[Title('Feeds')] class extends Component {
     public string $editTitle = '';
     public string $editFolderId = '';
     public bool $editFullText = false;
+    public string $editHeaders = '';
 
     // Rename folder
     public ?int $renamingFolderId = null;
@@ -154,8 +160,12 @@ new #[Title('Feeds')] class extends Component {
         $this->validate(['url' => ['required', 'string', 'max:2048'], 'folderId' => $this->folderRule()]);
         $this->candidates = [];
 
+        if (($headers = $this->parseHeaders('headers', $this->headers)) === null) {
+            return;
+        }
+
         try {
-            $found = $discovery->discover($this->url);
+            $found = $discovery->discover($this->url, $headers);
         } catch (\Throwable $e) {
             $this->addError('url', __('Could not load that URL: :message', ['message' => $e->getMessage()]));
 
@@ -191,7 +201,12 @@ new #[Title('Feeds')] class extends Component {
         $folder = $this->folderId ? Auth::user()->folders()->find($this->folderId) : null;
         $subscription = $subscribe->handle(Auth::user(), $url, $folder, $title);
 
-        $this->reset('url', 'candidates');
+        // The headers that got the site to answer are needed for every later fetch too.
+        if (($headers = $this->parseHeaders('headers', $this->headers)) && Auth::user()->isAdmin()) {
+            $subscription->feed->forceFill(['request_headers' => $headers])->save();
+        }
+
+        $this->reset('url', 'candidates', 'headers');
         unset($this->subscriptions);
 
         Flux::toast(variant: 'success', text: __('Subscribed to :title.', ['title' => $subscription->displayTitle()]));
@@ -207,6 +222,42 @@ new #[Title('Feeds')] class extends Component {
         $subscription->feed->last_error
             ? Flux::toast(variant: 'danger', text: $subscription->feed->last_error)
             : Flux::toast(variant: 'success', text: __('Feed refreshed.'));
+    }
+
+    /**
+     * Request headers typed into $field; null (with a validation error) when they're invalid. Only admins may set
+     * them: anyone else's are ignored.
+     *
+     * @return array<string, string>|null
+     */
+    private function parseHeaders(string $field, string $text): ?array
+    {
+        if (! Auth::user()->isAdmin() || trim($text) === '') {
+            return [];
+        }
+
+        try {
+            return RequestHeaders::parse($text);
+        } catch (\InvalidArgumentException $e) {
+            $this->addError($field, $e->getMessage());
+
+            return null;
+        }
+    }
+
+    /** Follow the official alternative for a feed whose site refuses Newsstand, in the same folder. */
+    public function followAlternative(int $id, string $key, SubscribeToFeed $subscribe): void
+    {
+        $subscription = $this->findSubscription($id);
+        $alternative = AdvisoryCatalog::alternativesFor($subscription->feed->url)->firstWhere('key', $key);
+
+        abort_if($alternative === null, 404);
+
+        $new = $subscribe->handle(Auth::user(), $alternative['url'], $subscription->folder, $alternative['publisher'].': '.$alternative['name'], $alternative['site']);
+        unset($this->subscriptions);
+        $this->dispatch('advisories-changed');
+
+        Flux::toast(variant: 'success', text: __('Following :title. You can unsubscribe from the old feed.', ['title' => $new->displayTitle()]));
     }
 
     public function unsubscribe(int $id): void
@@ -225,6 +276,8 @@ new #[Title('Feeds')] class extends Component {
         $this->editTitle = $subscription->custom_title ?? '';
         $this->editFolderId = (string) ($subscription->folder_id ?? '');
         $this->editFullText = $subscription->full_text;
+        $this->editHeaders = Auth::user()->isAdmin() ? RequestHeaders::format($subscription->feed->request_headers ?? []) : '';
+        $this->resetErrorBag();
 
         Flux::modal('edit-subscription')->show();
     }
@@ -239,6 +292,15 @@ new #[Title('Feeds')] class extends Component {
         $subscription = $this->findSubscription($this->editingId);
         $folderId = $this->editFolderId !== '' ? (int) $this->editFolderId : null;
 
+        if (Auth::user()->isAdmin()) {
+            if (($headers = $this->parseHeaders('editHeaders', $this->editHeaders)) === null) {
+                return;
+            }
+
+            // Feeds are shared: these go with every fetch of it, for everyone subscribed.
+            $subscription->feed->forceFill(['request_headers' => $headers ?: null])->save();
+        }
+
         $subscription->update([
             'custom_title' => $this->editTitle !== '' ? $this->editTitle : null,
             'full_text' => $this->editFullText,
@@ -249,7 +311,7 @@ new #[Title('Feeds')] class extends Component {
                 : SubscribeToFeed::nextPosition(Auth::user(), $folderId),
         ]);
 
-        $this->reset('editingId', 'editTitle', 'editFolderId', 'editFullText');
+        $this->reset('editingId', 'editTitle', 'editFolderId', 'editFullText', 'editHeaders');
         unset($this->subscriptions);
         Flux::modal('edit-subscription')->close();
     }
@@ -369,6 +431,17 @@ new #[Title('Feeds')] class extends Component {
                 <span wire:loading wire:target="discover">{{ __('Looking…') }}</span>
             </flux:button>
         </form>
+
+        @if (Auth::user()->isAdmin())
+            <details class="text-sm" @if ($headers !== '' || $errors->has('headers')) open @endif data-test="subscribe-headers">
+                <summary class="cursor-pointer text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300">{{ __('Request headers (admins)') }}</summary>
+                <div class="mt-2 space-y-1">
+                    <flux:textarea wire:model="headers" rows="2" class="font-mono" placeholder="User-Agent: MyReader/1.0" />
+                    <flux:error name="headers" />
+                    <flux:text size="sm">{{ __('For a site that refuses Newsstand’s requests. One “Name: value” per line; sent with every fetch of this feed and kept encrypted. Respect the site’s terms.') }}</flux:text>
+                </div>
+            </details>
+        @endif
 
         @if ($candidates)
             <div class="space-y-2">
@@ -569,6 +642,13 @@ new #[Title('Feeds')] class extends Component {
                                     <flux:tooltip :content="$feed->last_error">
                                         <flux:badge size="sm" color="red">{{ trans_choice(':count error|:count errors', $feed->error_count) }}</flux:badge>
                                     </flux:tooltip>
+                                    @foreach (\App\Services\Feeds\AdvisoryCatalog::alternativesFor($feed->url) as $alternative)
+                                        <button type="button" wire:click="followAlternative({{ $subscription->id }}, @js($alternative['key']))" data-test="follow-alternative-{{ $alternative['key'] }}"
+                                            class="mt-1 block text-start text-xs text-emerald-700 hover:underline dark:text-emerald-400"
+                                            title="{{ __('This site refuses automated readers; :publisher publishes the same advisories here.', ['publisher' => $alternative['publisher']]) }}">
+                                            {{ __('Follow :name instead', ['name' => $alternative['name']]) }}
+                                        </button>
+                                    @endforeach
                                 @endif
                             </flux:table.cell>
                             <flux:table.cell align="end">
@@ -594,7 +674,7 @@ new #[Title('Feeds')] class extends Component {
     @endforeach
 
     {{-- Modals --}}
-    <flux:modal name="edit-subscription" class="md:w-96">
+    <flux:modal name="edit-subscription" class="md:w-[30rem]">
         <form wire:submit="saveEdit" class="space-y-5">
             <flux:heading size="lg">{{ __('Edit subscription') }}</flux:heading>
             <flux:input wire:model="editTitle" :label="__('Custom title')" :placeholder="__('Leave empty to use the feed title')" />
@@ -606,6 +686,14 @@ new #[Title('Feeds')] class extends Component {
             </flux:select>
             <flux:switch wire:model="editFullText" :label="__('Fetch full article text')"
                 :description="__('For feeds that only publish a summary. Others subscribed to this feed will see the full text too.')" />
+            @if (Auth::user()->isAdmin())
+                <flux:field>
+                    <flux:label>{{ __('Request headers') }} <flux:badge size="sm" color="zinc" class="ms-1">{{ __('Admin') }}</flux:badge></flux:label>
+                    <flux:textarea wire:model="editHeaders" rows="3" class="font-mono" placeholder="User-Agent: MyReader/1.0" data-test="edit-headers" />
+                    <flux:error name="editHeaders" />
+                    <flux:description>{{ __('One “Name: value” per line, sent with every fetch of this feed for everyone subscribed, kept encrypted. Cookies and Authorization only go to the feed’s own site. Respect the site’s terms.') }}</flux:description>
+                </flux:field>
+            @endif
             <div class="flex justify-end gap-2">
                 <flux:modal.close><flux:button variant="ghost">{{ __('Cancel') }}</flux:button></flux:modal.close>
                 <flux:button type="submit" variant="primary">{{ __('Save') }}</flux:button>

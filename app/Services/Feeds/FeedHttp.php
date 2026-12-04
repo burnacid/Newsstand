@@ -51,7 +51,8 @@ class FeedHttp
     {
         try {
             // The client's middleware checks this URL and every redirect target.
-            return $this->client()->withHeaders($headers)->get($url);
+            // Replace, not add to: a feed's own User-Agent or Accept takes the place of Newsstand's.
+            return $this->client()->replaceHeaders($headers)->get($url);
         } catch (ConnectionException $e) {
             // Guzzle wraps an aborted download; report the reason instead.
             for ($cause = $e->getPrevious(); $cause; $cause = $cause->getPrevious()) {

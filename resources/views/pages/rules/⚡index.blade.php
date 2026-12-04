@@ -5,6 +5,7 @@ use App\Models\AlertChannel;
 use App\Models\Rule;
 use App\Models\Team;
 use App\Models\User;
+use App\Services\Rules\RuleConditions;
 use App\Services\Rules\RuleEvaluator;
 use App\Services\Teams\FeedAccess;
 use App\Services\Alerts\AlertDispatcher;
@@ -298,7 +299,7 @@ new #[Title('Rules')] class extends Component {
 
         $value = match ($type) {
             'keyword', 'not_keyword', 'title' => trim((string) $value) !== '' ? mb_substr(trim((string) $value), 0, 500) : $fail(__('Enter one or more words, separated by commas.')),
-            'regex' => RuleEvaluator::isValidRegex((string) $value) ? (string) $value : $fail(__('That is not a valid regular expression.')),
+            'regex' => RuleConditions::isValidRegex((string) $value) ? (string) $value : $fail(__('That is not a valid regular expression.')),
             'feed' => $this->feeds->contains('id', (int) $value) ? (int) $value : $fail(__('Pick one of your feeds.')),
             'folder' => $this->folders->contains('id', (int) $value) ? (int) $value : $fail(__('Pick one of your folders.')),
             'cvss' => is_numeric($value) && $value >= 0 && $value <= 10 ? round((float) $value, 1) : $fail(__('Enter a score from 0 to 10.')),

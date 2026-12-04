@@ -27,13 +27,15 @@ The screenshots use sample data with fictional outlets, vendors and CVEs (see [S
 ## Features
 
 - **Feeds**: subscribe by site or feed URL (auto-discovery), folders with drag and drop, OPML import/export,
-  per-feed health, full-text fetching for summary-only feeds, adaptive polling with backoff.
+  per-feed health, full-text fetching for summary-only feeds, adaptive polling with backoff. Admins can set request
+  headers per feed (kept encrypted) for sites that want a particular User-Agent or a key.
 - **Reader**: list, card and river views; keyboard shortcuts (`?` shows them); star, read later, tags;
   full-text search (PostgreSQL: phrases, `-exclude`, `OR`) with saved searches in the sidebar; time filters;
   newest or oldest first; mark everything, or only what is older than a day or a week, as read.
 - **Security advisories**: follow vendors (Microsoft, Cisco, Fortinet, Palo Alto, Ivanti…), Linux distributions and
   national CERTs (NCSC, CERT-EU, CERT-Bund…) from a ready-made list in Manage feeds, with suggestions for the vendors
-  on your watchlist. Advisories stay out of Top stories and get their own section on CVE pages.
+  on your watchlist. Advisories stay out of Top stories and get their own section on CVE pages. CSAF advisory feeds
+  (CISA ICS and IT advisories, Siemens) become one story per advisory, with its CVEs and affected products.
 - **Security signals**: CVEs extracted from every story, CVSS scores from NVD, exploitation status from
   CISA's Known Exploited Vulnerabilities catalog, and the chance of exploitation in the next 30 days from FIRST's
   EPSS; a Vulnerabilities page; Top stories ranked by coverage, severity and exploitation.

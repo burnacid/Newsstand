@@ -1,6 +1,8 @@
 <?php
 
-use App\Actions\Reader\TagEntries;
+use App\Livewire\Concerns\Reader\EntryActions;
+use App\Livewire\Concerns\Reader\FollowsNewStories;
+use App\Livewire\Concerns\Reader\SavesSearches;
 use App\Models\Entry;
 use App\Models\SavedSearch;
 use App\Services\Reader\EntryQuery;
@@ -22,7 +24,15 @@ use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 
+/*
+ * The reader: a source's stories as a list, cards or a river, with the open story beside them. Story actions are
+ * EntryActions, saved searches SavesSearches, and new stories and river reading FollowsNewStories.
+ */
 new #[Layout('layouts::reader')] #[Title('Reader')] class extends Component {
+    use EntryActions;
+    use FollowsNewStories;
+    use SavesSearches;
+
     #[Url(as: 's', except: 'all')]
     public string $source = 'all';
 
@@ -179,74 +189,6 @@ new #[Layout('layouts::reader')] #[Title('Reader')] class extends Component {
         $this->entryId = null;
     }
 
-    public function toggleRead(?int $id = null): void
-    {
-        if (! $entry = $this->findEntry($id)) {
-            return;
-        }
-
-        $this->keepVisible([$entry->id]);
-        app(EntryStates::class)->markRead(Auth::user(), [$entry->id], ! $entry->isRead());
-
-        $this->dispatch('unread-changed');
-        unset($this->entry, $this->entries);
-    }
-
-    public function toggleStar(?int $id = null): void
-    {
-        if (! $entry = $this->findEntry($id)) {
-            return;
-        }
-
-        $starred = app(EntryStates::class)->toggleStar(Auth::user(), $entry);
-
-        $this->dispatch('unread-changed');
-        unset($this->entry, $this->entries);
-        Flux::toast(text: $starred ? __('Starred.') : __('Removed from starred.'), duration: 1500);
-    }
-
-    public function toggleLater(?int $id = null): void
-    {
-        if (! $entry = $this->findEntry($id)) {
-            return;
-        }
-
-        $later = app(EntryStates::class)->toggleLater(Auth::user(), $entry);
-
-        $this->dispatch('unread-changed');
-        unset($this->entry, $this->entries);
-        Flux::toast(text: $later ? __('Saved for later.') : __('Removed from read later.'), duration: 1500);
-    }
-
-    public function toggleTag(int $tagId, ?int $id = null): void
-    {
-        if (! $entry = $this->findEntry($id)) {
-            return;
-        }
-
-        app(TagEntries::class)->toggle(Auth::user(), $entry, $tagId);
-
-        $this->dispatch('tags-changed');
-        unset($this->entryTags);
-    }
-
-    public function addTag(string $name, ?int $id = null): void
-    {
-        if (! $entry = $this->findEntry($id)) {
-            return;
-        }
-
-        try {
-            $tag = app(TagEntries::class)->createAndAttach(Auth::user(), $entry, $name);
-        } catch (\InvalidArgumentException) {
-            return;
-        }
-
-        $this->dispatch('tags-changed');
-        unset($this->entryTags, $this->userTags);
-        Flux::toast(text: __('Tagged #:tag.', ['tag' => $tag->name]), duration: 1500);
-    }
-
     /** Mark everything here read, or only what is older than a day or a week ($olderThan 'day' / 'week'). */
     public function markAllRead(?string $olderThan = null): void
     {
@@ -270,39 +212,6 @@ new #[Layout('layouts::reader')] #[Title('Reader')] class extends Component {
         $this->sort = $this->sort === 'oldest' ? 'newest' : 'oldest';
         $this->limit = config('newsstand.reader_page_size');
         $this->keep = [];
-    }
-
-    /** The saved search matching the current source and search, if any. */
-    #[Computed]
-    public function savedSearch(): ?SavedSearch
-    {
-        return $this->isSearching()
-            ? Auth::user()->savedSearches()->where('source', $this->parsedSource()->key())->where('query', trim($this->search))->first()
-            : null;
-    }
-
-    /** Keep the current search in the sidebar, or take it out again. */
-    public function toggleSavedSearch(): void
-    {
-        if (! $this->isSearching()) {
-            return;
-        }
-
-        if ($saved = $this->savedSearch) {
-            $saved->delete();
-            Flux::toast(text: __('Removed from saved searches.'), duration: 1500);
-        } else {
-            $query = mb_substr(trim($this->search), 0, 250);
-            Auth::user()->savedSearches()->create([
-                'name' => mb_substr($query, 0, 100),
-                'source' => $this->parsedSource()->key(),
-                'query' => $query,
-            ]);
-            Flux::toast(text: __('Saved. It is listed in the sidebar.'), duration: 2000);
-        }
-
-        unset($this->savedSearch);
-        $this->dispatch('saved-searches-changed');
     }
 
     public function loadMore(): void
@@ -345,67 +254,6 @@ new #[Layout('layouts::reader')] #[Title('Reader')] class extends Component {
         }
 
         unset($this->entries);
-    }
-
-    /**
-     * River view: entries the user scrolled past. Only marks entries that are
-     * visible in the current view and still unread. Renderless: the client
-     * already dimmed them, so we don't re-render a column of full articles.
-     *
-     * @param  list<int>  $ids
-     */
-    #[Renderless]
-    public function markSeen(array $ids): void
-    {
-        $ids = array_values(array_filter(array_map('intval', array_slice($ids, 0, 200))));
-
-        if ($ids === []) {
-            return;
-        }
-
-        $unread = app(EntryQuery::class)
-            ->for(Auth::user(), $this->parsedSource())
-            ->whereIn('entries.id', $ids)
-            ->whereNull('eu.read_at')
-            ->reorder()
-            ->pluck('entries.id')
-            ->all();
-
-        if ($unread === []) {
-            return;
-        }
-
-        app(EntryStates::class)->markRead(Auth::user(), $unread);
-        $this->keepVisible($unread);
-
-        $this->dispatch('unread-changed');
-    }
-
-    /**
-     * Polled by the page: how many stories arrived in this view since it was loaded.
-     * Renderless, so polling never re-renders (or reshuffles) the list.
-     */
-    #[Renderless]
-    public function countNew(): int
-    {
-        if ($this->isTop()) {
-            return 0;
-        }
-
-        return $this->query()
-            ->where('entries.id', '>', $this->newestId)
-            ->reorder()
-            ->limit(100)
-            ->pluck('entries.id')
-            ->count();
-    }
-
-    /** Pull the new stories into the list. */
-    public function showNew(): void
-    {
-        $this->newestId = (int) Entry::max('id');
-        unset($this->entries, $this->signals, $this->entryTags);
-        $this->dispatch('unread-changed');
     }
 
     public function updated(string $property): void
