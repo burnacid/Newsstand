@@ -32,6 +32,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property bool $is_admin
  * @property Carbon|null $disabled_at
  * @property int|null $default_dashboard_id
+ * @property string $badge_count what the tab and app icon count: UnreadBadge::MODES
  */
 #[Fillable(['name', 'email', 'password'])]
 #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]

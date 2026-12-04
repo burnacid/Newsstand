@@ -6,6 +6,45 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-04
+
+### Added
+
+- **Security advisory feeds**: Manage feeds has a new "Security advisories" list to follow with one click: vendors
+  (Microsoft MSRC, Cisco, Fortinet, Palo Alto Networks, Ivanti, Chrome, GitLab, Grafana, Elastic), open source and
+  Linux distributions (Ubuntu, Debian, Red Hat, Jenkins, Node.js, WordPress, Drupal, oss-security), national agencies
+  and CERTs (NCSC-NL, CERT-EU, NCSC UK, Canadian Centre for Cyber Security, CERT-Bund, CERT.at, JPCERT/CC, CERT/CC)
+  and vulnerability research (Zero Day Initiative, Tenable, GitHub Security Lab, SANS ISC). Followed feeds go into an
+  "Advisories" folder, or one you pick. Team owners and admins can follow them for the team from the team page.
+  Every feed in the list was checked to load in Newsstand; sites that block automated readers aren't in it.
+- **Suggestions from the watchlist**: the list, and a note on the Watchlist page, suggest advisory feeds for vendors on
+  your (or your team's) watchlist that you don't follow yet.
+- **Unread count on the browser tab and app icon**: the tab title starts with the number of unread stories, and the
+  installed app's icon shows it as a badge where the browser supports that. Push notifications update the icon badge
+  too, also while the app is closed. Choose under Settings → Appearance: all unread stories (the same number as All
+  stories), only important ones (highlighted by a rule or matching your or your team's watchlist), or no count.
+- **Database growth under Administration → Health**: database size, growth per day, a chart of the last 90 days
+  (with the numbers as a table), the largest tables (PostgreSQL and MySQL; SQLite where it can tell), the feeds that
+  hold the most stories, and the last nightly cleanup: how many stories it deleted and kept, and about how many go
+  tonight. The size is recorded every night by the new `php artisan storage:snapshot`.
+- **How long stories are kept** can be set under Administration → Settings. It overrides `NEWSSTAND_RETENTION_DAYS`;
+  "use the server default" goes back to the environment value.
+
+### Changed
+
+- **Advisory feeds are kept apart from the news**: stories from advisory feeds are no longer grouped with press
+  coverage of the same story (they don't add to its source count) and don't appear in Top stories, where MSRC alone
+  would crowd out the news. CVE pages list them in a separate "Advisories" section with a link to the advisory.
+  Feeds from the list that you already follow are marked as advisory feeds when you upgrade, as is any feed from the
+  list added by pasting its address.
+- `entries:prune` reports how many old stories it kept because someone starred, saved, tagged or annotated them.
+
+### Tests
+
+- `tests/Feature/Feeds/AdvisoriesTest.php`, `tests/Feature/Reader/UnreadBadgeTest.php`,
+  `tests/Feature/Admin/StorageTest.php`, a push test for the per-person badge, and the browser check
+  `tests/Browser/advisories-badge-check.mjs`.
+
 ## [1.11.1] - 2026-11-29
 
 ### Changed

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\OpmlExportController;
 use App\Http\Controllers\PwaController;
+use App\Services\Reader\UnreadBadge;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Http\Request;
@@ -28,6 +29,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('dashboards', 'pages::dashboards.index')->name('dashboards.index');
     Route::livewire('dashboards/{dashboard}', 'pages::dashboards.show')->name('dashboards.show');
     Route::livewire('reader', 'pages::reader.index')->name('reader');
+    // The number on the browser tab and app icon (resources/js/badge.js polls it).
+    Route::get('reader/unread-count', fn (Request $request, UnreadBadge $badge) => response()
+        ->json(['count' => $badge->count($request->user())])
+        ->header('Cache-Control', 'no-store'))
+        ->middleware('throttle:30,1')
+        ->name('reader.unread-count');
 
     Route::livewire('feeds', 'pages::feeds.index')->name('feeds.index');
     Route::livewire('security', 'pages::security.index')->name('security');

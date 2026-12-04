@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Feed;
 use App\Models\PushSubscription;
 use App\Models\Setting;
 use App\Models\Team;
@@ -174,6 +175,29 @@ it('sends a team push channel to every member’s devices', function () {
     app(AlertDispatcher::class)->sendNow($channel, AlertMessage::test());
 
     expect(collect($push->sent)->pluck('endpoint')->sort()->values()->all())->toBe(['https://8.8.8.8/push/member', 'https://8.8.8.8/push/owner']);
+});
+
+it('tells each device its owner’s unread count for the app icon', function () {
+    $push = fakePush();
+    $team = Team::query()->forceCreate(['name' => 'Blue team']);
+    $member = User::factory()->create();
+    $member->forceFill(['badge_count' => 'off'])->save();
+    $team->members()->attach([$this->user->id => ['role' => 'owner'], $member->id => ['role' => 'member']]);
+    device($this->user, 'https://8.8.8.8/push/owner');
+    device($member, 'https://8.8.8.8/push/member');
+
+    $feed = Feed::factory()->create();
+    $this->user->subscriptions()->create(['feed_id' => $feed->id]);
+    foreach (['a', 'b', 'c'] as $guid) {
+        $feed->entries()->create(['guid' => $guid, 'guid_hash' => sha1($guid), 'title' => $guid, 'published_at' => now()]);
+    }
+
+    $channel = $team->alertChannels()->create(['type' => 'push', 'name' => 'Team push', 'config' => [], 'events' => ['watchlist']]);
+    app(AlertDispatcher::class)->sendNow($channel, AlertMessage::test());
+
+    $payloads = collect($push->sent)->mapWithKeys(fn ($sent) => [$sent['endpoint'] => $sent['payload']]);
+    expect($payloads['https://8.8.8.8/push/owner']['badge'])->toBe(3)
+        ->and($payloads['https://8.8.8.8/push/member'])->not->toHaveKey('badge'); // turned off
 });
 
 it('removes devices the push service says are gone', function () {

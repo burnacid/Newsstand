@@ -5,6 +5,8 @@ namespace App\Services\Alerts;
 use App\Exceptions\UnsafeUrlException;
 use App\Models\PushSubscription;
 use App\Models\Setting;
+use App\Models\User;
+use App\Services\Reader\UnreadBadge;
 use App\Support\UrlGuard;
 use GuzzleHttp\Client;
 use Illuminate\Contracts\Encryption\DecryptException;
@@ -168,8 +170,16 @@ class PushService
         }
 
         $sent = 0;
+        $options = ['TTL' => 86400, 'urgency' => $message->level === 'critical' ? 'high' : 'normal'];
 
-        foreach ($this->deliver($safe, $this->payload($message), ['TTL' => 86400, 'urgency' => $message->level === 'critical' ? 'high' : 'normal']) as $result) {
+        // One payload per person: it carries their unread count for the app icon badge.
+        $results = $safe->groupBy('user_id')->flatMap(fn (Collection $devices) => $this->deliver(
+            $devices->values(),
+            $this->payload($message, $this->badgeFor($devices->first()->user_id)),
+            $options,
+        ));
+
+        foreach ($results as $result) {
             $subscription = $result['subscription'];
 
             if ($result['ok']) {
@@ -187,17 +197,27 @@ class PushService
     }
 
     /** What the service worker shows. Push payloads are limited to about 4 KB. */
-    public function payload(AlertMessage $message): string
+    public function payload(AlertMessage $message, ?int $badge = null): string
     {
         $body = trim(($message->context !== '' ? $message->context."\n" : '').$message->body);
 
-        return (string) json_encode([
+        return (string) json_encode(array_filter([
             'title' => Str::limit($message->title, 120),
             'body' => Str::limit($body, 300),
             'url' => $message->url ?? url('/reader'),
             'level' => $message->level,
             'tag' => 'newsstand-'.substr(sha1($message->url ?? $message->title), 0, 16),
-        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            // The service worker sets the app icon badge to this; left out when the person turned the count off.
+            'badge' => $badge,
+        ], fn ($value) => $value !== null), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    }
+
+    /** The person's unread count, or null when they turned it off (or it can't be worked out). */
+    private function badgeFor(int $userId): ?int
+    {
+        $user = User::find($userId);
+
+        return $user ? rescue(fn () => app(UnreadBadge::class)->count($user), null, false) : null;
     }
 
     /**

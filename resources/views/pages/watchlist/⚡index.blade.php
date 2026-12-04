@@ -2,11 +2,15 @@
 
 use App\Models\Cve;
 use App\Models\CveProduct;
+use App\Models\Feed;
 use App\Models\Team;
 use App\Models\User;
 use App\Models\WatchlistItem;
+use App\Services\Feeds\AdvisoryCatalog;
+use App\Services\Teams\FeedAccess;
 use App\Services\Watchlist\WatchlistMatcher;
 use App\Support\ProductName;
+use App\Support\UrlNormalizer;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
@@ -113,6 +117,23 @@ new #[Title('Watchlist')] class extends Component {
             ->orderByDesc('n')
             ->limit(100)
             ->pluck('product');
+    }
+
+    /**
+     * Advisory feeds from vendors on this list that aren't followed yet (in your reader, or by the team).
+     *
+     * @return Collection<int, array{key: string, name: string, publisher: string}>
+     */
+    #[Computed]
+    public function advisorySuggestions(): Collection
+    {
+        $names = $this->items->flatMap(fn (WatchlistItem $item) => [$item->vendor, $item->product, ...($item->aliases ?? [])]);
+        $feedIds = $this->team ? $this->team->subscriptions()->select('feed_id')->toBase() : FeedAccess::feedIds(Auth::user());
+        $followed = Feed::whereIn('id', $feedIds)->pluck('url_hash')->flip();
+
+        return AdvisoryCatalog::forNames($names)
+            ->reject(fn (array $feed) => $followed->has(UrlNormalizer::hash($feed['url'])))
+            ->values();
     }
 
     /** Popular vendors in the KEV catalog, for one-click adding. */
@@ -250,6 +271,16 @@ new #[Title('Watchlist')] class extends Component {
             @endif
         </div>
     </div>
+
+    @if ($this->canManage && $this->advisorySuggestions->isNotEmpty())
+        <flux:callout icon="shield-check" color="emerald" data-test="watchlist-advisories"
+            :heading="trans_choice('Follow :list advisories straight from the source|Follow advisories from :list straight from the source', $this->advisorySuggestions->count(), ['list' => $this->advisorySuggestions->pluck('publisher')->join(', ', ' '.__('and').' ')])">
+            <flux:callout.text>{{ $this->team ? __('Add them to a team folder so everyone sees them.') : __('Newsstand has their security advisory feeds ready to follow.') }}</flux:callout.text>
+            <x-slot name="actions">
+                <flux:button size="sm" :href="$this->team ? route('teams.show', $this->team) : route('feeds.index')" wire:navigate>{{ __('Choose advisory feeds') }}</flux:button>
+            </x-slot>
+        </flux:callout>
+    @endif
 
     @if ($this->team && ! $this->canManage)
         <flux:callout icon="user-group" :heading="__('Shared by :team', ['team' => $this->team->name])">

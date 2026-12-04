@@ -18,6 +18,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
@@ -94,6 +95,13 @@ new #[Title('Team')] class extends Component {
     public function invitations(): Collection
     {
         return $this->team->invitations()->where('expires_at', '>', now())->latest()->get();
+    }
+
+    /** Advisory feeds followed or dropped from the list below the form. */
+    #[On('advisories-changed')]
+    public function refreshFeeds(): void
+    {
+        unset($this->folders);
     }
 
     #[Computed]
@@ -518,6 +526,17 @@ new #[Title('Team')] class extends Component {
                 </div>
                 <flux:button size="sm" type="submit" icon="folder-plus" data-test="team-folder-add">{{ __('Add folder') }}</flux:button>
             </form>
+
+            <details class="group rounded-lg border border-zinc-200 dark:border-zinc-700" data-test="team-advisories">
+                <summary class="flex cursor-pointer items-center gap-2 px-3 py-2 text-sm font-medium">
+                    <flux:icon.shield-check variant="micro" class="text-emerald-600 dark:text-emerald-400" />
+                    {{ __('Follow security advisories for the team') }}
+                    <flux:icon.chevron-down variant="micro" class="ms-auto transition group-open:rotate-180" />
+                </summary>
+                <div class="border-t border-zinc-200 p-3 dark:border-zinc-700">
+                    <livewire:feeds.advisories :team-id="$teamId" :key="'team-advisories-'.$teamId" />
+                </div>
+            </details>
         @endif
 
         <div class="space-y-4">

@@ -31,6 +31,9 @@ The screenshots use sample data with fictional outlets, vendors and CVEs (see [S
 - **Reader**: list, card and river views; keyboard shortcuts (`?` shows them); star, read later, tags;
   full-text search (PostgreSQL: phrases, `-exclude`, `OR`) with saved searches in the sidebar; time filters;
   newest or oldest first; mark everything, or only what is older than a day or a week, as read.
+- **Security advisories**: follow vendors (Microsoft, Cisco, Fortinet, Palo Alto, Ivanti…), Linux distributions and
+  national CERTs (NCSC, CERT-EU, CERT-Bund…) from a ready-made list in Manage feeds, with suggestions for the vendors
+  on your watchlist. Advisories stay out of Top stories and get their own section on CVE pages.
 - **Security signals**: CVEs extracted from every story, CVSS scores from NVD, exploitation status from
   CISA's Known Exploited Vulnerabilities catalog; a Vulnerabilities page; Top stories ranked by coverage and severity.
 - **Watchlist**: the vendors and products you run; stories and CVEs that affect them are flagged, with a CVE page
@@ -50,6 +53,10 @@ The screenshots use sample data with fictional outlets, vendors and CVEs (see [S
   dashboards and notes on stories, with owner / admin / member roles and expiring invite links. Read state stays
   personal.
 - **Daily digest** email, opt-in per user.
+- **Unread count** on the browser tab and the installed app's icon: every unread story, only highlighted and
+  watchlist ones, or none (Settings → Appearance).
+- **Administration → Health**: background jobs, data sources and feeds, plus database size, its growth over the last
+  90 days, the largest tables, the feeds with the most stories and the nightly cleanup.
 - **Installable app (PWA)**: install Newsstand from the browser on desktop or phone ("Install app" in the user
   menu); it opens on the reader, with shortcuts to Dashboards and Security, tells you when a new version is ready,
   and shows an offline page without a connection. Share a link to Newsstand from your phone to subscribe to that
@@ -164,7 +171,7 @@ All Newsstand settings are in `config/newsstand.php`, most with an environment v
 | `NEWSSTAND_REGISTRATION` | `open` | `closed`: only the first account can register; `disabled`: nobody can (use `newsstand:user`) |
 | `NEWSSTAND_USER_AGENT` | `Newsstand/1.0 (+self-hosted RSS reader)` | How Newsstand identifies itself to sites |
 | `NEWSSTAND_BLOCK_PRIVATE_HOSTS` | `true` | Refuse feeds on private / LAN addresses (SSRF protection) |
-| `NEWSSTAND_RETENTION_DAYS` | `90` | Delete older stories nightly (starred, saved, tagged and annotated are kept) |
+| `NEWSSTAND_RETENTION_DAYS` | `90` | Delete older stories nightly (starred, saved, tagged and annotated are kept); also under Administration → Settings |
 | `NEWSSTAND_UNREAD_MAX_AGE_DAYS` | `30` | Older stories never count as unread |
 | `NVD_API_KEY` | none | Higher NVD rate limits for CVSS lookups ([request one](https://nvd.nist.gov/developers/request-an-api-key)) |
 | `NEWSSTAND_KEV_URL` | CISA's official GitHub copy | Source of the Known Exploited Vulnerabilities catalog |
