@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\FeedTitle;
+use App\Support\RequestHeaders;
 use App\Support\UrlNormalizer;
 use Carbon\CarbonImmutable;
 use Database\Factories\FeedFactory;
@@ -33,6 +34,7 @@ use Illuminate\Support\Facades\DB;
  * @property int $error_count
  * @property string|null $last_error
  * @property string $kind "news" or "advisory" (AdvisoryCatalog feeds: no story groups, not in Top stories)
+ * @property array<string, string>|null $request_headers extra HTTP headers an admin set (see RequestHeaders)
  */
 #[Fillable(['url', 'site_url', 'title', 'description', 'full_text'])]
 class Feed extends Model
@@ -55,7 +57,18 @@ class Feed extends Model
             'last_fetched_at' => 'datetime',
             'last_success_at' => 'datetime',
             'next_fetch_at' => 'datetime',
+            'request_headers' => 'encrypted:array',
         ];
+    }
+
+    /**
+     * Extra headers for a request to $url on behalf of this feed (the feed itself, or one of its articles).
+     *
+     * @return array<string, string>
+     */
+    public function requestHeadersFor(string $url): array
+    {
+        return $this->request_headers ? RequestHeaders::for($this->request_headers, $this->url, $url) : [];
     }
 
     public const KIND_ADVISORY = 'advisory';

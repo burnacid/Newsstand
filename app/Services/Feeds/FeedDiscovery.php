@@ -31,11 +31,14 @@ class FeedDiscovery
         private FeedParser $parser,
     ) {}
 
-    /** @return list<FeedCandidate> */
-    public function discover(string $input): array
+    /**
+     * @param  array<string, string>  $headers  extra request headers (an admin's, for sites that need them)
+     * @return list<FeedCandidate>
+     */
+    public function discover(string $input, array $headers = []): array
     {
         $url = UrlNormalizer::normalize($input);
-        $response = $this->http->get($url);
+        $response = $this->http->get($url, $headers);
 
         if (! $response->successful()) {
             throw new RuntimeException(self::explainStatus($response->status()));
@@ -60,7 +63,7 @@ class FeedDiscovery
         }
 
         // 3. Well-known feed locations on the same origin.
-        return $this->probeCommonPaths($effective);
+        return $this->probeCommonPaths($effective, $headers);
     }
 
     /** A human explanation for an HTTP error from a feed or site. */
@@ -110,14 +113,17 @@ class FeedDiscovery
         return array_values($candidates);
     }
 
-    /** @return list<FeedCandidate> */
-    private function probeCommonPaths(string $baseUrl): array
+    /**
+     * @param  array<string, string>  $headers
+     * @return list<FeedCandidate>
+     */
+    private function probeCommonPaths(string $baseUrl, array $headers): array
     {
         foreach (self::COMMON_PATHS as $path) {
             $candidate = UrlNormalizer::resolve($path, $baseUrl);
 
             try {
-                $response = $this->http->get($candidate);
+                $response = $this->http->get($candidate, $headers);
 
                 if ($response->successful()) {
                     $parsed = $this->parser->parse($response->body(), $candidate);

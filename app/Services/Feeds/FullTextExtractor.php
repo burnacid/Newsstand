@@ -21,7 +21,7 @@ class FullTextExtractor
         }
 
         try {
-            $response = $this->http->get($entry->url);
+            $response = $this->http->get($entry->url, $entry->feed->requestHeadersFor($entry->url));
 
             if (! $response->successful()) {
                 return false;

@@ -19,6 +19,7 @@ class FeedRefresher
         private FeedHttp $http,
         private FeedParser $parser,
         private EntryProcessor $processor,
+        private CsafReader $csaf,
     ) {}
 
     /** @return int number of new entries */
@@ -29,10 +30,13 @@ class FeedRefresher
         $waitAtLeast = 0; // minutes the site asked us to stay away
 
         try {
-            $response = $this->http->get($feed->url, array_filter([
-                'If-None-Match' => $feed->etag,
-                'If-Modified-Since' => $feed->last_modified,
-            ]));
+            $response = $this->http->get($feed->url, [
+                ...$feed->requestHeadersFor($feed->url),
+                ...array_filter([
+                    'If-None-Match' => $feed->etag,
+                    'If-Modified-Since' => $feed->last_modified,
+                ]),
+            ]);
 
             if ($response->status() !== 304) {
                 if (! $response->successful()) {
@@ -57,7 +61,15 @@ class FeedRefresher
                 // Also catches subscriptions removed by a cascade (no model events there).
                 $feed->full_text = $feed->subscriptions()->where('full_text', true)->exists();
 
-                $new = $this->processor->store($feed, $parsed->items)->count();
+                // CSAF feeds only name their advisories: read the new ones' documents first.
+                $items = $parsed->csaf ? $this->csaf->expand($feed, $parsed->items) : $parsed->items;
+
+                // More advisories left for the next fetch: don't let "304 Not Modified" hide them.
+                if ($parsed->csaf && count($items) >= CsafReader::PER_FETCH) {
+                    $feed->etag = $feed->last_modified = null;
+                }
+
+                $new = $this->processor->store($feed, $items)->count();
                 $this->followPermanentRedirect($feed, $response);
             }
 

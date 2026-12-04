@@ -6,6 +6,36 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.15.0] - 2026-12-04
+
+### Added
+
+- **CSAF advisory feeds**: Newsstand reads CSAF ROLIE feeds, the machine-readable format vendors and CERTs publish
+  advisories in. Each advisory becomes a story with its summary, CVEs (with CVSS) and affected products, linked to
+  the advisory's web page. Up to 40 new advisories are read per fetch, so a large feed fills in over a few fetches.
+  New in the advisory list: **CISA ICS Advisories**, **CISA Vulnerability Advisories** (both from CISA's official
+  CSAF repository on GitHub) and **Siemens ProductCERT**.
+- **"Follow … instead"**: a feed from a site that refuses automated readers (cisa.gov) offers the official copy of
+  the same advisories in its error cell; one click follows it in the same folder.
+- **Request headers per feed** (admins): in a feed's edit dialog, or under the subscribe form, set headers such as a
+  User-Agent or an API key that every fetch of the feed sends, for everyone subscribed. They're stored encrypted.
+  Cookies and Authorization only go to the feed's own site, never to other hosts the feed links to; headers
+  Newsstand sets itself (Host, caching headers, forwarding headers) are refused.
+
+### Fixed
+
+- CVEs right after an HTML tag (for example `<b>Fixes</b>CVE-2026-1234`) were missed when extracting CVEs from
+  stories.
+- A backup test could fail when the clock ticked over to the next second.
+
+### Changed
+
+- Tidier code: rule evaluation is split into conditions, actions and the evaluator; the dashboard, team and reader
+  pages keep their sections in Livewire concerns (`app/Livewire/Concerns`) and Blade partials. No change in
+  behaviour.
+- Feed fetches send the User-Agent once (it was sent twice when extra headers were added).
+- The roadmap's sync API for mobile RSS apps moved to v1.16.
+
 ## [1.14.0] - 2026-12-04
 
 ### Added
@@ -508,7 +538,8 @@ First release.
 - Server-side fetches are protected against SSRF (private and reserved addresses refused, including after redirects).
 - The test suite refuses to run against a non-test database, so tests can never wipe real data.
 
-[Unreleased]: https://github.com/burnacid/Newsstand/compare/v1.14.0...HEAD
+[Unreleased]: https://github.com/burnacid/Newsstand/compare/v1.15.0...HEAD
+[1.15.0]: https://github.com/burnacid/Newsstand/compare/v1.14.0...v1.15.0
 [1.14.0]: https://github.com/burnacid/Newsstand/compare/v1.13.0...v1.14.0
 [1.13.0]: https://github.com/burnacid/Newsstand/compare/v1.12.0...v1.13.0
 [1.12.0]: https://github.com/burnacid/Newsstand/compare/v1.11.1...v1.12.0

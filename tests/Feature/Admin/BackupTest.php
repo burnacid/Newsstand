@@ -173,9 +173,11 @@ it('backs up from the command line and shows it on the health page', function ()
 
     expect(File::glob($this->dir.'/newsstand-*.ndjson.gz'))->toHaveCount(1);
 
-    Livewire::actingAs(User::factory()->admin()->create())->test('pages::admin.health')
-        ->assertSee('Backups')
-        ->assertSee('last 0 seconds ago', false);
+    $page = Livewire::actingAs(User::factory()->admin()->create())->test('pages::admin.health')
+        ->assertSee('Backups');
+
+    // The backup is a second old if the clock ticked over in between.
+    expect($page->html())->toMatch('/last [01] seconds? ago/');
 });
 
 it('won’t restore over data without --wipe', function () {

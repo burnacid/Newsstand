@@ -16,7 +16,12 @@ use Illuminate\Support\Collection;
  * "vendors" are the names a watchlist item may use for that publisher (compared with ProductName::key),
  * so the Watchlist can suggest the feed.
  *
- * @phpstan-type AdvisoryFeed array{key: string, name: string, publisher: string, type: string, url: string, site: string, language: string|null, vendors: list<string>}
+ * "replaces" lists hosts whose own feeds refuse Newsstand, where this feed is the official alternative (CISA's
+ * advisories as CSAF on GitHub instead of cisa.gov's RSS). Manage feeds points there when such a feed fails.
+ *
+ * "format" is "csaf" for CSAF ROLIE feeds (JSON, read by CsafReader) and null for RSS and Atom.
+ *
+ * @phpstan-type AdvisoryFeed array{key: string, name: string, publisher: string, type: string, url: string, site: string, language: string|null, vendors: list<string>, replaces: list<string>, format: string|null}
  */
 class AdvisoryCatalog
 {
@@ -53,6 +58,9 @@ class AdvisoryCatalog
         ['key' => 'grafana', 'name' => 'Security Advisories', 'publisher' => 'Grafana Labs', 'type' => 'vendor',
             'url' => 'https://grafana.com/security/security-advisories/index.xml', 'site' => 'https://grafana.com/security/security-advisories/',
             'vendors' => ['Grafana', 'Grafana Labs', 'Loki', 'Mimir']],
+        ['key' => 'siemens', 'name' => 'Security Advisories (CSAF)', 'publisher' => 'Siemens ProductCERT', 'type' => 'vendor', 'format' => 'csaf',
+            'url' => 'https://cert-portal.siemens.com/productcert/csaf/ssa-feed-tlp-white.json', 'site' => 'https://cert-portal.siemens.com/productcert/',
+            'vendors' => ['Siemens', 'SIMATIC', 'SCALANCE', 'SINEC', 'Mendix']],
         ['key' => 'elastic', 'name' => 'Security Announcements', 'publisher' => 'Elastic', 'type' => 'vendor',
             'url' => 'https://discuss.elastic.co/c/announcements/security-announcements/31.rss', 'site' => 'https://discuss.elastic.co/c/announcements/security-announcements/31',
             'vendors' => ['Elastic', 'Elasticsearch', 'Kibana', 'Logstash']],
@@ -83,6 +91,12 @@ class AdvisoryCatalog
             'url' => 'https://seclists.org/rss/oss-sec.rss', 'site' => 'https://seclists.org/oss-sec/'],
 
         // National security agencies and CERTs
+        ['key' => 'cisa-ics', 'name' => 'ICS Advisories (CSAF)', 'publisher' => 'CISA (United States)', 'type' => 'government', 'format' => 'csaf',
+            'url' => 'https://raw.githubusercontent.com/cisagov/CSAF/develop/csaf_files/OT/white/cisa-csaf-ot-feed-tlp-white.json',
+            'site' => 'https://www.cisa.gov/news-events/cybersecurity-advisories', 'replaces' => ['cisa.gov', 'www.cisa.gov']],
+        ['key' => 'cisa-it', 'name' => 'Vulnerability Advisories (CSAF)', 'publisher' => 'CISA (United States)', 'type' => 'government', 'format' => 'csaf',
+            'url' => 'https://raw.githubusercontent.com/cisagov/CSAF/develop/csaf_files/IT/white/cisa-csaf-it-feed-tlp-white.json',
+            'site' => 'https://www.cisa.gov/news-events/cybersecurity-advisories', 'replaces' => ['cisa.gov', 'www.cisa.gov']],
         ['key' => 'ncsc-nl', 'name' => 'Security Advisories', 'publisher' => 'NCSC (Netherlands)', 'type' => 'government',
             'url' => 'https://advisories.ncsc.nl/rss/advisories', 'site' => 'https://advisories.ncsc.nl/', 'language' => 'nl'],
         ['key' => 'cert-eu', 'name' => 'Security Advisories', 'publisher' => 'CERT-EU', 'type' => 'government',
@@ -120,7 +134,7 @@ class AdvisoryCatalog
     /**
      * Every field present, so callers needn't check for the optional ones.
      *
-     * @param  array{key: string, name: string, publisher: string, type: string, url: string, site: string, language?: string, vendors?: list<string>}  $feed
+     * @param  array{key: string, name: string, publisher: string, type: string, url: string, site: string, language?: string, vendors?: list<string>, replaces?: list<string>, format?: string}  $feed
      * @return AdvisoryFeed
      */
     private static function complete(array $feed): array
@@ -134,7 +148,21 @@ class AdvisoryCatalog
             'site' => $feed['site'],
             'language' => $feed['language'] ?? null, // set when the feed isn't in English
             'vendors' => $feed['vendors'] ?? [],
+            'replaces' => $feed['replaces'] ?? [],
+            'format' => $feed['format'] ?? null,
         ];
+    }
+
+    /**
+     * Official alternatives for a feed on a host that refuses Newsstand.
+     *
+     * @return Collection<int, AdvisoryFeed>
+     */
+    public static function alternativesFor(string $url): Collection
+    {
+        $host = strtolower((string) parse_url($url, PHP_URL_HOST));
+
+        return $host === '' ? collect() : self::all()->filter(fn (array $feed) => in_array($host, $feed['replaces'], true))->values();
     }
 
     /** @return AdvisoryFeed|null */

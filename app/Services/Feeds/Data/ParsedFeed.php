@@ -10,5 +10,7 @@ final readonly class ParsedFeed
         public ?string $siteUrl,
         public ?string $description,
         public array $items,
+        // A CSAF ROLIE feed: items point at advisory documents (see CsafReader).
+        public bool $csaf = false,
     ) {}
 }
