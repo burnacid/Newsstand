@@ -31,4 +31,40 @@ class ProductName
 
         return $vendor !== '' && $vendor !== '*' && $product !== '' && $product !== '*' ? [$vendor, $product] : null;
     }
+
+    /**
+     * A product's CPE identity, "vendor:product", from what a user enters: a CPE 2.3 name
+     * ("cpe:2.3:a:citrix:netscaler_adc:13.1:*:…"), a CPE 2.2 URI ("cpe:/a:citrix:netscaler_adc") or "citrix:netscaler_adc".
+     */
+    public static function cpe(string $input): ?string
+    {
+        $input = mb_strtolower(trim($input));
+
+        if (str_starts_with($input, 'cpe:2.3:')) {
+            $fields = preg_split('/(?<!\\\\):/', $input) ?: [];
+            [$vendor, $product] = [$fields[3] ?? '', $fields[4] ?? ''];
+        } elseif (str_starts_with($input, 'cpe:/')) {
+            $fields = explode(':', substr($input, 5));
+            [$vendor, $product] = [$fields[1] ?? '', $fields[2] ?? ''];
+        } else {
+            $fields = explode(':', $input);
+
+            if (count($fields) !== 2) {
+                return null;
+            }
+
+            [$vendor, $product] = $fields;
+        }
+
+        $clean = fn (string $field): string => str_replace(' ', '_', trim(stripslashes(rawurldecode($field))));
+        [$vendor, $product] = [$clean($vendor), $clean($product)];
+
+        foreach ([$vendor, $product] as $field) {
+            if ($field === '' || $field === '*' || $field === '-' || mb_strlen($field) > 120 || self::key($field) === '' || str_contains($field, ':')) {
+                return null;
+            }
+        }
+
+        return "{$vendor}:{$product}";
+    }
 }

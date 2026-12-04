@@ -14,10 +14,12 @@
     $watch = collect($signals['watch'] ?? []);
     $kev = $cves->firstWhere('in_kev', true);
     $worst = $cves->whereNotNull('cvss_score')->sortByDesc('cvss_score')->first();
+    // Only worth a badge in lists when exploitation is likely (EPSS 10%+) and CISA doesn't already say it happens.
+    $likely = $kev ? null : $cves->filter(fn ($cve) => $cve->epssLikely())->sortByDesc('epss_score')->first();
 @endphp
 
 @if ($variant === 'compact')
-    @if ($kev || $worst || $sources > 1 || $cves->isNotEmpty() || $watch->isNotEmpty())
+    @if ($kev || $worst || $likely || $sources > 1 || $cves->isNotEmpty() || $watch->isNotEmpty())
         <span {{ $attributes->class('flex flex-wrap items-center gap-1') }}>
             @if ($watch->isNotEmpty())
                 <flux:badge size="sm" color="violet" icon="eye" :title="__('On your watchlist: :items', ['items' => $watch->implode(', ')])" data-test="watch-badge">
@@ -26,6 +28,10 @@
             @endif
             @if ($kev)
                 <flux:badge size="sm" color="red" variant="solid" icon="fire" :title="__('Actively exploited (CISA KEV)')">{{ __('Exploited') }}</flux:badge>
+            @endif
+            @if ($likely)
+                <flux:badge size="sm" :color="$likely->epssColor()" icon="arrow-trending-up" data-test="epss-badge"
+                    :title="__(':id: :chance chance of exploitation in the next 30 days (EPSS)', ['id' => $likely->cve_id, 'chance' => $likely->epssLabel()])">EPSS {{ $likely->epssLabel() }}</flux:badge>
             @endif
             @if ($worst)
                 <flux:badge size="sm" :color="$worst->color()" :title="__('Highest score: :id', ['id' => $worst->cve_id])">CVSS {{ number_format($worst->cvss_score, 1) }}</flux:badge>
@@ -74,6 +80,9 @@
                                 <flux:badge size="sm" :color="$cve->color()">{{ ucfirst($cve->severity) }} {{ number_format($cve->cvss_score, 1) }}</flux:badge>
                             @else
                                 <flux:badge size="sm" color="zinc">{{ __('Not scored yet') }}</flux:badge>
+                            @endif
+                            @if ($cve->epss_score !== null)
+                                <flux:badge size="sm" :color="$cve->epssColor()" :title="__(':chance chance of exploitation in the next 30 days (EPSS)', ['chance' => $cve->epssLabel()])">EPSS {{ $cve->epssLabel() }}</flux:badge>
                             @endif
                             @if ($cve->in_kev)
                                 <flux:badge size="sm" color="red" variant="solid" icon="fire">{{ __('Exploited') }}</flux:badge>

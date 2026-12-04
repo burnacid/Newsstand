@@ -98,6 +98,7 @@ return [
     | on GitHub is used because cisa.gov refuses automated PHP clients.
     | NVD: CVSS scores. Without an API key NVD allows ~5 requests per 30s;
     | with a free key (https://nvd.nist.gov/developers/request-an-api-key) ~50.
+    | EPSS: FIRST's daily estimate of how likely a CVE is to be exploited.
     |
     */
 
@@ -105,6 +106,7 @@ return [
         'kev_url' => env('NEWSSTAND_KEV_URL', 'https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json'),
         'nvd_url' => env('NEWSSTAND_NVD_URL', 'https://services.nvd.nist.gov/rest/json/cves/2.0'),
         'nvd_api_key' => env('NVD_API_KEY'),
+        'epss_url' => env('NEWSSTAND_EPSS_URL', 'https://api.first.org/data/v1/epss'),
 
         // Fetch the article of teaser-only stories once to find the CVEs it mentions.
         'scan_articles' => (bool) env('NEWSSTAND_SCAN_ARTICLES', true),

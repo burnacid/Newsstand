@@ -22,6 +22,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  *   folder       story is from a feed in folder id
  *   has_cve      story mentions a CVE
  *   cvss         a mentioned CVE has CVSS >= value
+ *   epss         a mentioned CVE has an EPSS score >= value percent (FIRST's chance of exploitation)
  *   kev          a mentioned CVE is actively exploited (CISA KEV)
  *   sources      covered by at least value feeds
  *   watchlist    concerns something on the owner's watchlist (the team's, for team rules)
@@ -44,7 +45,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable(['name', 'enabled', 'match', 'conditions', 'actions', 'position'])]
 class Rule extends Model
 {
-    public const CONDITION_TYPES = ['keyword', 'not_keyword', 'title', 'regex', 'feed', 'folder', 'has_cve', 'cvss', 'kev', 'sources', 'watchlist'];
+    public const CONDITION_TYPES = ['keyword', 'not_keyword', 'title', 'regex', 'feed', 'folder', 'has_cve', 'cvss', 'epss', 'kev', 'sources', 'watchlist'];
 
     public const HIGHLIGHTS = ['red', 'orange', 'amber', 'emerald', 'blue', 'violet'];
 
@@ -80,6 +81,6 @@ class Rule extends Model
     /** Whether evaluating this rule needs CVE / cluster data that may arrive later. */
     public function dependsOnSignals(): bool
     {
-        return collect($this->conditions)->contains(fn ($c) => in_array($c['type'] ?? null, ['has_cve', 'cvss', 'kev', 'sources', 'watchlist'], true));
+        return collect($this->conditions)->contains(fn ($c) => in_array($c['type'] ?? null, ['has_cve', 'cvss', 'epss', 'kev', 'sources', 'watchlist'], true));
     }
 }

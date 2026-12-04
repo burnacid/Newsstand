@@ -20,9 +20,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
  * @property string $vendor_key
  * @property string|null $product_key
  * @property list<string>|null $aliases
+ * @property list<string>|null $cpes exact NVD products, "vendor:product" in CPE form
  * @property string $alert_level off | any | cve | kev
  */
-#[Fillable(['vendor', 'product', 'aliases', 'alert_level'])]
+#[Fillable(['vendor', 'product', 'aliases', 'cpes', 'alert_level'])]
 class WatchlistItem extends Model
 {
     /** Matches the column default, so fresh models agree with the database. */
@@ -38,7 +39,7 @@ class WatchlistItem extends Model
 
     protected function casts(): array
     {
-        return ['aliases' => 'array'];
+        return ['aliases' => 'array', 'cpes' => 'array'];
     }
 
     /** @return BelongsTo<Team, $this> */
@@ -85,13 +86,38 @@ class WatchlistItem extends Model
     }
 
     /**
-     * Products (from NVD / KEV) this item covers: same vendor, and the product name
-     * contains the watched product ("NetScaler" covers "NetScaler ADC and NetScaler Gateway").
+     * Products (from NVD / KEV) this item covers.
+     *
+     * By name: same vendor, and the product name contains the watched product ("NetScaler" covers
+     * "NetScaler ADC and NetScaler Gateway").
+     * With CPEs picked: exactly those NVD products, plus CISA KEV's names (KEV has no CPEs) matched by name.
+     * That keeps look-alikes out ("IOS" no longer covers "IOS XR") and lets renamed products in.
      *
      * @param  Builder<CveProduct>  $query
      * @return Builder<CveProduct>
      */
     public function constrainProducts(Builder $query): Builder
+    {
+        $cpes = $this->cpeKeys();
+
+        if ($cpes === []) {
+            return $this->byName($query);
+        }
+
+        return $query->where(function (Builder $q) use ($cpes) {
+            foreach ($cpes as [$vendorKey, $productKey]) {
+                $q->orWhere(fn (Builder $q) => $q->where('vendor_key', $vendorKey)->where('product_key', $productKey));
+            }
+
+            $q->orWhere(fn (Builder $q) => $this->byName($q->where('source', 'kev')));
+        });
+    }
+
+    /**
+     * @param  Builder<CveProduct>  $query
+     * @return Builder<CveProduct>
+     */
+    private function byName(Builder $query): Builder
     {
         $query->where('vendor_key', 'like', '%'.$this->vendor_key.'%');
 
@@ -100,6 +126,27 @@ class WatchlistItem extends Model
         }
 
         return $query;
+    }
+
+    /**
+     * The picked CPEs as comparable keys.
+     *
+     * @return list<array{0: string, 1: string}>
+     */
+    public function cpeKeys(): array
+    {
+        $keys = [];
+
+        foreach ($this->cpes ?? [] as $cpe) {
+            [$vendor, $product] = array_pad(explode(':', (string) $cpe, 2), 2, '');
+            [$vendorKey, $productKey] = [ProductName::key($vendor), ProductName::key($product)];
+
+            if ($vendorKey !== '' && $productKey !== '') {
+                $keys["{$vendorKey}:{$productKey}"] = [$vendorKey, $productKey];
+            }
+        }
+
+        return array_values($keys);
     }
 
     /** @return Builder<CveProduct> */

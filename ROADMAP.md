@@ -1,9 +1,9 @@
 # Roadmap
 
-What's planned for Newsstand after v1.13.0, in the order it's likely to ship. Plans change: this is a direction,
+What's planned for Newsstand after v1.14.0, in the order it's likely to ship. Plans change: this is a direction,
 not a promise. What actually shipped is in [CHANGELOG.md](CHANGELOG.md).
 
-## v1.14: Reading on your phone
+## v1.15: Reading on your phone
 
 - **Sync API for mobile RSS apps**: the Google Reader API (used by Reeder, NetNewsWire, FeedMe, Read You and
   others), so read, starred and saved state stays in step between the app and Newsstand.
@@ -11,15 +11,6 @@ not a promise. What actually shipped is in [CHANGELOG.md](CHANGELOG.md).
     revocable.
   - Folders map to labels; starred and read later map to the API's starred and saved states.
   - Advisory feeds and team feeds show up like any other feed.
-
-## v1.15: Sharper security signals
-
-- **EPSS scores** from FIRST (the daily chance a CVE gets exploited) next to CVSS and CISA KEV: on CVE pages, the
-  Vulnerabilities page and badges, in the Top stories ranking, and as a rule condition ("EPSS above 10%").
-- **CVE timeline** on the CVE page: first mentioned in your feeds, vendor advisory, NVD score, added to CISA KEV,
-  KEV due date.
-- **Watchlist matching by CPE**: match watched products against NVD's affected-product data by CPE as well as by
-  name, so renamed products and look-alike names cause fewer misses and false hits.
 
 ## Later
 

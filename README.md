@@ -35,11 +35,13 @@ The screenshots use sample data with fictional outlets, vendors and CVEs (see [S
   national CERTs (NCSC, CERT-EU, CERT-Bund…) from a ready-made list in Manage feeds, with suggestions for the vendors
   on your watchlist. Advisories stay out of Top stories and get their own section on CVE pages.
 - **Security signals**: CVEs extracted from every story, CVSS scores from NVD, exploitation status from
-  CISA's Known Exploited Vulnerabilities catalog; a Vulnerabilities page; Top stories ranked by coverage and severity.
+  CISA's Known Exploited Vulnerabilities catalog, and the chance of exploitation in the next 30 days from FIRST's
+  EPSS; a Vulnerabilities page; Top stories ranked by coverage, severity and exploitation.
 - **Watchlist**: the vendors and products you run; stories and CVEs that affect them are flagged, with a CVE page
-  per vulnerability (scores, exploitation, affected products, every story about it).
+  per vulnerability (scores, exploitation, a timeline from publication to CISA's deadline, affected products, every
+  story about it). Products match by name, or exactly by the NVD products (CPEs) you pick.
 - **Rules**: "when a story matches … then highlight / tag / star / save / mark read / mute", with presets for
-  exploited and critical vulnerabilities. Teams have rules too: they run on the team's feeds and add a team tag,
+  exploited, critical and likely-to-be-exploited (EPSS) vulnerabilities. Teams have rules too: they run on the team's feeds and add a team tag,
   highlight for everyone or alert the team's channels.
 - **Dashboards**: widget pages (feeds, folders, searches, tags, top stories, vulnerabilities) in three widths,
   shared with other users as viewer or editor, or published as a public read-only link. Each viewer keeps their own
@@ -198,6 +200,7 @@ All Newsstand settings are in `config/newsstand.php`, most with an environment v
 | `NEWSSTAND_UNREAD_MAX_AGE_DAYS` | `30` | Older stories never count as unread |
 | `NVD_API_KEY` | none | Higher NVD rate limits for CVSS lookups ([request one](https://nvd.nist.gov/developers/request-an-api-key)) |
 | `NEWSSTAND_KEV_URL` | CISA's official GitHub copy | Source of the Known Exploited Vulnerabilities catalog |
+| `NEWSSTAND_EPSS_URL` | FIRST's EPSS API | Source of EPSS scores |
 | `NEWSSTAND_ALERTS_ALLOW_PRIVATE` | `false` | Allow alert channels on LAN addresses (self-hosted ntfy/Gotify); also under Administration → Settings |
 | `NEWSSTAND_PUSH_PUBLIC_KEY`, `NEWSSTAND_PUSH_PRIVATE_KEY` | generated | Push notification keys. Left empty, a pair is generated once and stored encrypted with `APP_KEY`; set them (`php artisan push:keys`) to keep them across a new `APP_KEY` or server. Changing them means turning push on again on every device |
 | `NEWSSTAND_PUSH_SUBJECT` | `mailto:` + `MAIL_FROM_ADDRESS` | Contact address push services see |
@@ -211,6 +214,7 @@ All Newsstand settings are in `config/newsstand.php`, most with an environment v
 | `php artisan feeds:refresh {id?} --all` | Fetch feeds now (due feeds by default) |
 | `php artisan security:sync-kev` | Import CISA's KEV catalog (runs daily) |
 | `php artisan security:enrich [--all]` | Queue NVD lookups for scores and affected products (runs hourly) |
+| `php artisan security:sync-epss [--all]` | Fetch EPSS scores from FIRST for CVEs not checked today (runs hourly) |
 | `php artisan signals:process --days=7` | Extract CVEs, group stories and run rules for stories not processed yet (`--days=2` runs hourly) |
 | `php artisan digest:send --user=you@example.com --force` | Send a digest now |
 | `php artisan newsstand:user email [--admin]` | Create a user |

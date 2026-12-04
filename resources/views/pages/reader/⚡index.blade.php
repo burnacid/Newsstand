@@ -436,7 +436,7 @@ new #[Layout('layouts::reader')] #[Title('Reader')] class extends Component {
             $this->layout, $item->id === $this->entryId, in_array($item->id, $this->expanded, true), $this->isTop(),
             $item->isRead(), $item->isStarred(), $item->isSavedForLater(), $item->highlight(), $item->top_sources ?? null,
             (string) $item->updated_at, $tags,
-            collect($signals['cves'] ?? [])->map(fn ($c) => $c->cve_id.$c->cvss_score.(int) $c->in_kev)->implode(','),
+            collect($signals['cves'] ?? [])->map(fn ($c) => $c->cve_id.$c->cvss_score.(int) $c->in_kev.$c->epss_score)->implode(','),
             $signals['sources'] ?? 1, collect($signals['watch'] ?? [])->implode(','),
             // River rows hold the tag menu, which lists all of the user's tags.
             $this->layout === 'river' ? $this->userTags->map(fn ($t) => $t->id.':'.$t->name)->implode(',') : '',

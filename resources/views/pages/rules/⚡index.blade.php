@@ -53,6 +53,7 @@ new #[Title('Rules')] class extends Component {
     public const TEMPLATES = [
         'exploited' => ['name' => 'Actively exploited vulnerabilities', 'conditions' => [['type' => 'kev', 'value' => null]], 'actions' => ['highlight' => 'red', 'star' => true]],
         'critical' => ['name' => 'Critical vulnerabilities (CVSS 9+)', 'conditions' => [['type' => 'cvss', 'value' => 9]], 'actions' => ['highlight' => 'orange']],
+        'likely' => ['name' => 'Likely to be exploited (EPSS 10%+)', 'conditions' => [['type' => 'epss', 'value' => 10]], 'actions' => ['highlight' => 'amber']],
         'big' => ['name' => 'Big stories (3+ sources)', 'conditions' => [['type' => 'sources', 'value' => 3]], 'actions' => ['highlight' => 'amber']],
     ];
 
@@ -185,6 +186,7 @@ new #[Title('Rules')] class extends Component {
             $index = (int) explode('.', $key)[0];
             $this->conditions[$index]['value'] = match ($value) {
                 'cvss' => 9,
+                'epss' => 10,
                 'sources' => 3,
                 'has_cve', 'kev', 'watchlist' => null,
                 default => '',
@@ -300,6 +302,7 @@ new #[Title('Rules')] class extends Component {
             'feed' => $this->feeds->contains('id', (int) $value) ? (int) $value : $fail(__('Pick one of your feeds.')),
             'folder' => $this->folders->contains('id', (int) $value) ? (int) $value : $fail(__('Pick one of your folders.')),
             'cvss' => is_numeric($value) && $value >= 0 && $value <= 10 ? round((float) $value, 1) : $fail(__('Enter a score from 0 to 10.')),
+            'epss' => is_numeric($value) && $value > 0 && $value <= 100 ? round((float) $value, 1) : $fail(__('Enter a percentage above 0, up to 100.')),
             'sources' => is_numeric($value) && $value >= 2 && $value <= 50 ? (int) $value : $fail(__('Enter a number from 2 to 50.')),
             default => null,
         };
@@ -334,6 +337,7 @@ new #[Title('Rules')] class extends Component {
             'folder' => __('in :v', ['v' => $folders[$c['value']] ?? __('a removed folder')]),
             'has_cve' => __('mentions a CVE'),
             'cvss' => __('CVSS ≥ :v', ['v' => $c['value']]),
+            'epss' => __('EPSS ≥ :v%', ['v' => $c['value']]),
             'kev' => __('actively exploited'),
             'watchlist' => $rule->isTeamRule() ? __('on the team watchlist') : __('on my watchlist'),
             'sources' => __(':v+ sources', ['v' => $c['value']]),
@@ -385,10 +389,11 @@ new #[Title('Rules')] class extends Component {
     @if ($this->rules->isEmpty())
         <flux:card class="space-y-4">
             <flux:heading size="lg">{{ __('Start with a security preset') }}</flux:heading>
-            <div class="grid gap-3 md:grid-cols-3">
+            <div class="grid gap-3 md:grid-cols-2">
                 @foreach ([
                     'exploited' => ['fire', __('Actively exploited'), $this->team ? __('Stories about CVEs in CISA’s Known Exploited Vulnerabilities list: highlight red for everyone.') : __('Stories about CVEs in CISA’s Known Exploited Vulnerabilities list: highlight red and star.')],
                     'critical' => ['shield-exclamation', __('Critical CVEs'), __('Stories mentioning a CVE with CVSS 9.0 or higher: highlight orange.')],
+                    'likely' => ['arrow-trending-up', __('Likely to be exploited'), __('Stories mentioning a CVE that FIRST’s EPSS gives a 10% or higher chance of exploitation: highlight amber.')],
                     'big' => ['newspaper', __('Big stories'), __('Stories covered by 3 or more of your feeds: highlight amber.')],
                 ] as $key => [$icon, $title, $text])
                     <button type="button" wire:click="useTemplate('{{ $key }}')" data-test="template-{{ $key }}"
@@ -451,6 +456,7 @@ new #[Title('Rules')] class extends Component {
                             <flux:select.option value="folder">{{ __('Folder is') }}</flux:select.option>
                             <flux:select.option value="has_cve">{{ __('Mentions a CVE') }}</flux:select.option>
                             <flux:select.option value="cvss">{{ __('CVSS score at least') }}</flux:select.option>
+                            <flux:select.option value="epss">{{ __('Exploit chance (EPSS) at least') }}</flux:select.option>
                             <flux:select.option value="kev">{{ __('Actively exploited (KEV)') }}</flux:select.option>
                             <flux:select.option value="sources">{{ __('Covered by at least') }}</flux:select.option>
                             <flux:select.option value="watchlist">{{ $this->team ? __('Concerns the team watchlist') : __('Concerns my watchlist') }}</flux:select.option>
@@ -474,6 +480,9 @@ new #[Title('Rules')] class extends Component {
                                     @break
                                 @case('cvss')
                                     <flux:input type="number" step="0.1" min="0" max="10" wire:model="conditions.{{ $i }}.value" size="sm" />
+                                    @break
+                                @case('epss')
+                                    <flux:input type="number" step="0.1" min="0.1" max="100" wire:model="conditions.{{ $i }}.value" size="sm" suffix="%" />
                                     @break
                                 @case('sources')
                                     <flux:input type="number" min="2" max="50" wire:model="conditions.{{ $i }}.value" size="sm" :suffix="__('sources')" />

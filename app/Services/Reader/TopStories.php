@@ -2,6 +2,7 @@
 
 namespace App\Services\Reader;
 
+use App\Models\Cve;
 use App\Models\Entry;
 use App\Models\Feed;
 use App\Models\User;
@@ -12,7 +13,7 @@ use Illuminate\Support\Collection;
 /**
  * Ranks the last couple of days of news by importance, one story per
  * cluster: how many sources cover it, whether it involves an actively
- * exploited or critical vulnerability, whether a rule highlighted it,
+ * exploited, likely-to-be-exploited (EPSS) or critical vulnerability, whether a rule highlighted it,
  * discounted by age.
  */
 class TopStories
@@ -77,6 +78,7 @@ class TopStories
     {
         $cves = $group->flatMap->cves;
         $maxCvss = (float) $cves->max('cvss_score');
+        $maxEpss = (float) $cves->max('epss_score');
         $newest = $group->max('published_at');
         $hoursOld = max(0, now()->diffInMinutes($newest, true) / 60);
 
@@ -84,6 +86,8 @@ class TopStories
             + ($sources - 1) * 3
             + ($cves->contains('in_kev', true) ? 6 : 0)
             + ($maxCvss >= 9 ? 4 : ($maxCvss >= 7 ? 2 : 0))
+            // Already in KEV says more than a prediction: EPSS adds less.
+            + ($maxEpss >= 0.5 ? 3 : ($maxEpss >= Cve::EPSS_LIKELY ? 2 : 0))
             + ($group->contains(fn (Entry $e) => $e->highlight() !== null) ? 3 : 0)
             + ($group->contains(fn (Entry $e) => $e->isStarred()) ? 1 : 0);
 
