@@ -3,6 +3,7 @@
 use App\Actions\Feeds\Organizer;
 use App\Actions\Feeds\SubscribeToFeed;
 use App\Actions\Reader\TagEntries;
+use App\Models\Feed;
 use App\Models\Folder;
 use App\Models\Subscription;
 use App\Models\Tag;
@@ -14,6 +15,8 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -28,8 +31,14 @@ new #[Title('Feeds')] class extends Component {
     /** Opened through "Share to Newsstand" (/share), with the shared address filled in. */
     public bool $shared = false;
 
+    /** The advisory list starts open until you follow one of them. Set once, so following doesn't fold it away. */
+    #[Locked]
+    public bool $advisoriesOpen = false;
+
     public function mount(): void
     {
+        $this->advisoriesOpen = ! Auth::user()->subscriptions()->whereIn('feed_id', Feed::advisoryIds())->exists();
+
         $add = request()->query('add');
 
         if (is_string($add) && strlen($add) <= 2000 && preg_match('~^https?://~i', $add) && filter_var($add, FILTER_VALIDATE_URL)) {
@@ -75,6 +84,12 @@ new #[Title('Feeds')] class extends Component {
     public function tags(): Collection
     {
         return Auth::user()->tags()->withCount('entries')->get();
+    }
+
+    #[On('advisories-changed')]
+    public function refreshSubscriptions(): void
+    {
+        unset($this->subscriptions, $this->folders);
     }
 
     // --- Drag and drop ---
@@ -369,6 +384,23 @@ new #[Title('Feeds')] class extends Component {
                 @endforeach
             </div>
         @endif
+    </flux:card>
+
+    {{-- Security advisories --}}
+    <flux:card class="space-y-4" x-data="{ open: @js($advisoriesOpen) }">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+                <flux:heading size="lg">{{ __('Security advisories') }}</flux:heading>
+                <flux:text class="mt-1">{{ __('Follow vendors, Linux distributions and national CERTs straight from the source. Advisories aren’t counted as news coverage in Top stories, and CVE pages list them separately.') }}</flux:text>
+            </div>
+            <flux:button size="sm" variant="ghost" x-on:click="open = ! open" x-bind:aria-expanded="open" data-test="advisories-toggle">
+                <span x-show="! open">{{ __('Show the list') }}</span>
+                <span x-show="open" x-cloak>{{ __('Hide the list') }}</span>
+            </flux:button>
+        </div>
+        <div x-show="open" x-cloak>
+            <livewire:feeds.advisories key="feeds-advisories" />
+        </div>
     </flux:card>
 
     {{-- Folders + OPML --}}

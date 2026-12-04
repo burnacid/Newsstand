@@ -3,6 +3,7 @@
 namespace App\Services\Reader;
 
 use App\Models\Entry;
+use App\Models\Feed;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -48,6 +49,9 @@ class TopStories
     {
         $entries = $query
             ->where('entries.published_at', '>=', now()->subHours(self::WINDOW_HOURS))
+            // Advisory feeds (MSRC alone posts hundreds of CVEs) would crowd out the news. Their CVEs still
+            // show on the Vulnerabilities and CVE pages.
+            ->whereNotIn('entries.feed_id', Feed::advisoryIds())
             ->with(['feed:id,title,url,site_url', 'cves', 'cluster'])
             ->limit(2000)
             ->get();

@@ -3,6 +3,7 @@
 namespace App\Services\Clustering;
 
 use App\Models\Entry;
+use App\Models\Feed;
 use App\Models\StoryCluster;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -28,6 +29,11 @@ class StoryClusterer
     {
         if ($entry->cluster_id !== null) {
             return $entry->cluster;
+        }
+
+        // Advisories aren't press coverage: they never count as another source for a story.
+        if (Feed::advisoryIds()->where('id', $entry->feed_id)->exists()) {
+            return null;
         }
 
         $match = $this->bestMatch($entry);
@@ -72,6 +78,7 @@ class StoryClusterer
         $candidates = Entry::query()
             ->select(['id', 'feed_id', 'cluster_id', 'title', 'url_hash', 'published_at'])
             ->where('feed_id', '!=', $entry->feed_id)
+            ->whereNotIn('feed_id', Feed::advisoryIds())
             ->whereKeyNot($entry->id)
             ->whereBetween('published_at', [$published->subHours($window), $published->addHours($window)])
             ->orderByDesc('published_at')

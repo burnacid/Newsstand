@@ -1,4 +1,5 @@
 import './pwa';
+import './badge';
 import pushDevice from './push';
 import reader from './reader';
 

@@ -5,6 +5,10 @@
     {{ filled($title ?? null) ? $title.' - '.config('app.name', 'Laravel') : config('app.name', 'Laravel') }}
 </title>
 
+@auth
+    {{-- resources/js/badge.js: unread count on the tab and the app icon --}}
+    <meta name="newsstand-unread" content="{{ route('reader.unread-count') }}">
+@endauth
 <meta name="theme-color" content="#047857">
 <meta name="application-name" content="{{ config('app.name', 'Newsstand') }}">
 <link rel="manifest" href="/site.webmanifest">

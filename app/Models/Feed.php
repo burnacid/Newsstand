@@ -11,6 +11,8 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Facades\DB;
 
 /**
  * A feed is global: it is fetched once, no matter how many users subscribe.
@@ -30,6 +32,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property CarbonImmutable|null $next_fetch_at
  * @property int $error_count
  * @property string|null $last_error
+ * @property string $kind "news" or "advisory" (AdvisoryCatalog feeds: no story groups, not in Top stories)
  */
 #[Fillable(['url', 'site_url', 'title', 'description', 'full_text'])]
 class Feed extends Model
@@ -53,6 +56,19 @@ class Feed extends Model
             'last_success_at' => 'datetime',
             'next_fetch_at' => 'datetime',
         ];
+    }
+
+    public const KIND_ADVISORY = 'advisory';
+
+    public function isAdvisory(): bool
+    {
+        return $this->kind === self::KIND_ADVISORY;
+    }
+
+    /** IDs of advisory feeds, as a subquery. */
+    public static function advisoryIds(): QueryBuilder
+    {
+        return DB::table('feeds')->select('id')->where('kind', self::KIND_ADVISORY);
     }
 
     public static function findByUrl(string $url): ?self

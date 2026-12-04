@@ -24,6 +24,7 @@ node tests/Browser/push-check.mjs          # push on/off for this device, a push
 node tests/Browser/tag-menu-check.mjs      # tag menu: toggle + Escape closes only the menu; Escape then closes the story
 node tests/Browser/reader-teardown-check.mjs  # leave the reader mid-load many times: no JS errors; new-stories bar works
 node tests/Browser/reader-rows-check.mjs     # story rows, keyboard focus, sort, mark-read menu, saved searches, river tag menu
+node tests/Browser/advisories-badge-check.mjs  # tab unread count + setting, follow/unfollow an advisory feed, Health database chart (admin)
 ```
 
 They use the installed Microsoft Edge. To use Playwright's own Chromium instead:

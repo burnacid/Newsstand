@@ -39,10 +39,23 @@ new #[Title('Vulnerability')] class extends Component {
     #[Computed]
     public function stories(): Collection
     {
+        return $this->mentions()->reject(fn ($entry) => $entry->feed->isAdvisory())->values();
+    }
+
+    /** Posts from advisory feeds (vendors, CERTs) about this CVE, listed above the press coverage. */
+    #[Computed]
+    public function advisories(): Collection
+    {
+        return $this->mentions()->filter(fn ($entry) => $entry->feed->isAdvisory())->values();
+    }
+
+    #[Computed]
+    public function mentions(): Collection
+    {
         return app(EntryQuery::class)
             ->for(Auth::user(), ReaderSource::all())
             ->whereIn('entries.id', DB::table('cve_entry')->select('entry_id')->where('cve_id', $this->cveRowId))
-            ->with('feed:id,title,url')
+            ->with('feed:id,title,url,kind')
             ->limit(100)
             ->get();
     }
@@ -141,6 +154,25 @@ new #[Title('Vulnerability')] class extends Component {
                 <flux:link :href="route('watchlist')" wire:navigate>{{ __('Add a product to your watchlist') }}</flux:link>
                 {{ __('to be told about vulnerabilities like this.') }}
             </flux:text>
+        </section>
+    @endif
+
+    @if ($this->advisories->isNotEmpty())
+        <section class="space-y-3" data-test="cve-advisories">
+            <flux:heading size="lg">{{ trans_choice('Advisory|Advisories', $this->advisories->count()) }}</flux:heading>
+            <ul class="space-y-2">
+                @foreach ($this->advisories as $advisory)
+                    <li class="flex flex-wrap items-baseline gap-x-2 rounded-lg border border-zinc-200 p-3 dark:border-zinc-700" wire:key="advisory-{{ $advisory->id }}">
+                        <flux:icon.shield-check variant="micro" class="self-center text-emerald-600 dark:text-emerald-400" />
+                        <span class="text-sm font-medium">{{ $advisory->feed->displayTitle() }}</span>
+                        <span class="text-xs text-zinc-500">{{ $advisory->published_at->isoFormat('D MMM YYYY') }}</span>
+                        <a href="{{ route('reader', ['show' => 'all', 'e' => $advisory->id]) }}" wire:navigate class="basis-full hover:underline">{{ $advisory->title }}</a>
+                        @if ($advisory->url)
+                            <flux:link :href="$advisory->url" target="_blank" rel="noopener noreferrer" class="text-xs">{{ __('Open the advisory') }}</flux:link>
+                        @endif
+                    </li>
+                @endforeach
+            </ul>
         </section>
     @endif
 

@@ -12,17 +12,19 @@ use App\Models\Cve;
 use App\Models\Entry;
 use App\Models\Feed;
 use App\Models\Setting;
-use App\Models\StoryCluster;
 use App\Models\User;
 use App\Services\Alerts\PushService;
 use App\Services\Digest\DigestBuilder;
 use App\Services\Feeds\FeedRefresher;
+use App\Services\Maintenance\DatabaseStats;
+use App\Services\Maintenance\EntryPruner;
 use App\Services\Security\ArticleScanner;
 use App\Services\Security\KevSync;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schedule;
+use Illuminate\Support\Number;
 use Illuminate\Support\Str;
 use Minishlink\WebPush\VAPID;
 
@@ -71,28 +73,18 @@ Artisan::command('feeds:refresh {feed? : Feed ID} {--all : Refresh every subscri
     }
 })->purpose('Fetch feeds synchronously (due feeds by default)');
 
-Artisan::command('entries:prune', function () {
-    $days = config('newsstand.retention_days');
+Artisan::command('entries:prune', function (EntryPruner $pruner) {
+    $result = $pruner->prune();
 
-    // Keep stories someone starred, saved, tagged or wrote a note on. Delete in
-    // small chunks so the cascades into the pivot tables stay short.
-    $prunable = fn () => Entry::query()
-        ->where('published_at', '<', now()->subDays($days))
-        ->whereDoesntHave('users', fn ($q) => $q->whereNotNull('starred_at')->orWhereNotNull('read_later_at'))
-        ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('entry_tag')->whereColumn('entry_tag.entry_id', 'entries.id'))
-        ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('entry_notes')->whereColumn('entry_notes.entry_id', 'entries.id'));
-
-    $deleted = 0;
-
-    while (($ids = $prunable()->orderBy('id')->limit(1000)->pluck('id'))->isNotEmpty()) {
-        $deleted += Entry::whereKey($ids)->delete();
-    }
-
-    $clusters = StoryCluster::doesntHave('entries')->delete();
-    Alert::where('created_at', '<', now()->subDays(90))->delete(); // alert history
-
-    $this->info("Pruned {$deleted} entries older than {$days} days and {$clusters} empty story groups.");
+    $this->info("Pruned {$result['deleted']} entries older than {$result['days']} days and {$result['clusters']} empty story groups; kept {$result['kept']} that someone starred, saved, tagged or annotated.");
 })->purpose('Delete old entries that nobody starred, saved, tagged or annotated');
+
+Artisan::command('storage:snapshot', function (DatabaseStats $stats) {
+    $snapshot = $stats->snapshot();
+    $size = $snapshot->database_bytes === null ? 'unknown size' : Number::fileSize($snapshot->database_bytes, 1);
+
+    $this->info("Database: {$size}, {$snapshot->entries} stories.");
+})->purpose('Record the database size for the growth chart under Administration → Health');
 
 Artisan::command('security:sync-kev', function (KevSync $kev) {
     $result = $kev->sync();
@@ -240,6 +232,7 @@ Schedule::command('digest:send')->hourlyAt(0);
 Schedule::command('security:sync-kev')->dailyAt('06:15');
 Schedule::command('security:enrich')->hourly();
 Schedule::command('entries:prune')->dailyAt('03:30');
+Schedule::command('storage:snapshot')->dailyAt('04:00');
 // Safety nets: stories whose processing job failed, alerts left pending by a crash.
 Schedule::command('signals:process', ['--days' => 2])->hourlyAt(20)->withoutOverlapping();
 Schedule::command('alerts:retry-pending')->everyFifteenMinutes()->withoutOverlapping();

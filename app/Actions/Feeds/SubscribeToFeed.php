@@ -8,6 +8,7 @@ use App\Models\Folder;
 use App\Models\Subscription;
 use App\Models\Team;
 use App\Models\User;
+use App\Services\Feeds\AdvisoryCatalog;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Str;
 
@@ -32,6 +33,11 @@ class SubscribeToFeed
             'title' => $title ? Str::limit($title, 250) : null,
             'site_url' => $siteUrl,
         ]));
+
+        // A feed from the advisory list, also when its URL was pasted instead of followed from the list.
+        if (! $feed->isAdvisory() && AdvisoryCatalog::has($feed->url)) {
+            $feed->forceFill(['kind' => Feed::KIND_ADVISORY])->save();
+        }
 
         if ($teamFolder) {
             /** @var Team $team */

@@ -42,14 +42,19 @@ self.addEventListener('push', (event) => {
         data = { body: event.data?.text() ?? '' };
     }
 
-    event.waitUntil(self.registration.showNotification(data.title || 'Newsstand', {
+    // The person's unread count, for the installed app's icon (left out when they turned the count off).
+    const badge = Number.isInteger(data.badge) && 'setAppBadge' in self.navigator
+        ? (data.badge > 0 ? self.navigator.setAppBadge(data.badge) : self.navigator.clearAppBadge()).catch(() => {})
+        : Promise.resolve();
+
+    event.waitUntil(Promise.all([badge, self.registration.showNotification(data.title || 'Newsstand', {
         body: data.body || '',
         icon: '/brand/icon-192.png',
         tag: data.tag,
         data: { url: data.url || '/reader' },
         // Critical alerts (actively exploited) stay until dismissed.
         requireInteraction: data.level === 'critical',
-    }));
+    })]));
 });
 
 self.addEventListener('notificationclick', (event) => {
