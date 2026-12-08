@@ -95,6 +95,21 @@ it('handles CVEs NVD does not know yet', function () {
         ->and($cve->fresh()->nvd_checked_at)->not->toBeNull();
 });
 
+it('treats a CVE ID that NVD rejects as unknown', function () {
+    Http::fake(['*' => Http::response('', 404, ['message' => 'Invalid cveId parameter.'])]);
+    $cve = Cve::create(['cve_id' => 'CVE-2024-3400']);
+
+    expect(app(NvdClient::class)->enrich($cve))->toBeFalse()
+        ->and($cve->fresh()->nvd_checked_at)->not->toBeNull();
+});
+
+it('says so when NVD rejects the API key', function () {
+    Http::fake(['*' => Http::response('', 404, ['message' => 'Invalid apiKey.'])]);
+    $cve = Cve::create(['cve_id' => 'CVE-2024-3400']);
+
+    expect(fn () => app(NvdClient::class)->enrich($cve))->toThrow(RuntimeException::class, 'NVD_API_KEY');
+});
+
 it('backs off quietly when NVD rate limits us', function () {
     Http::fake(['*' => Http::response('Too Many Requests', 429)]);
     $cve = Cve::create(['cve_id' => 'CVE-2024-3400']);
