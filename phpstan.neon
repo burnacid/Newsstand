@@ -11,3 +11,9 @@ parameters:
         - routes/
 
     level: 7
+
+    ignoreErrors:
+        # The Livewire concerns are used by single-file page components (resources/views/pages), which PHPStan
+        # doesn't analyse; their code was in those pages before.
+        - identifier: trait.unused
+          path: app/Livewire/Concerns/*

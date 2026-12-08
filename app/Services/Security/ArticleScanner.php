@@ -35,7 +35,7 @@ class ArticleScanner
     {
         $entry->forceFill(['article_scanned' => true])->save();
 
-        $response = $this->http->get((string) $entry->url);
+        $response = $this->http->get((string) $entry->url, $entry->feed->requestHeadersFor((string) $entry->url));
 
         if (! $response->successful()) {
             return [];

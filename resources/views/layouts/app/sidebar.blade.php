@@ -15,7 +15,7 @@
             </div>
 
             <flux:sidebar.nav>
-                <flux:sidebar.item icon="squares-2x2" :href="route('dashboards.index')" :current="request()->routeIs('dashboards.*')" wire:navigate>
+                <flux:sidebar.item icon="squares-2x2" :href="route('dashboard')" :current="request()->routeIs('dashboard', 'dashboards.*')" wire:navigate>
                     {{ __('Dashboards') }}
                 </flux:sidebar.item>
                 <flux:sidebar.item icon="shield-exclamation" :href="route('security')" :current="request()->routeIs('security')" wire:navigate>
@@ -23,7 +23,7 @@
                 </flux:sidebar.item>
             </flux:sidebar.nav>
 
-            <div class="px-3 text-[0.7rem] text-zinc-400 dark:text-zinc-500" title="{{ __('Newsstand version') }}">v{{ config('newsstand.version') }}</div>
+            <div class="px-3 text-[0.7rem] text-zinc-500 dark:text-zinc-400" title="{{ __('Newsstand version') }}">v{{ config('newsstand.version') }}</div>
 
             <x-desktop-user-menu class="hidden lg:block" :name="auth()->user()->name" />
         </flux:sidebar>
@@ -65,6 +65,8 @@
         </flux:header>
 
         {{ $slot }}
+
+        <x-pwa-update />
 
         @persist('toast')
             <flux:toast.group>

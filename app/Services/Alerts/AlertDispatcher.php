@@ -11,6 +11,7 @@ use App\Services\Alerts\Senders\DiscordSender;
 use App\Services\Alerts\Senders\EmailSender;
 use App\Services\Alerts\Senders\GotifySender;
 use App\Services\Alerts\Senders\NtfySender;
+use App\Services\Alerts\Senders\PushSender;
 use App\Services\Alerts\Senders\SlackSender;
 use App\Services\Alerts\Senders\TeamsSender;
 use Illuminate\Database\Eloquent\Builder;
@@ -38,6 +39,7 @@ class AlertDispatcher
             'slack' => app(SlackSender::class),
             'teams' => app(TeamsSender::class),
             'discord' => app(DiscordSender::class),
+            'push' => app(PushSender::class),
             default => throw new InvalidArgumentException("Unknown alert channel type [{$type}]."),
         };
     }
@@ -89,6 +91,24 @@ class AlertDispatcher
         $sent = 0;
 
         foreach (self::usableChannels($user)->whereKey(array_map('intval', $channelIds))->get() as $channel) {
+            if ($this->queue($channel, $message, $dedupeKey)) {
+                $sent++;
+            }
+        }
+
+        return $sent;
+    }
+
+    /**
+     * Notify some of a team's own channels (from a team rule).
+     *
+     * @param  array<int, int|string>  $channelIds
+     */
+    public function notifyTeamChannels(Team $team, array $channelIds, AlertMessage $message, string $dedupeKey): int
+    {
+        $sent = 0;
+
+        foreach (AlertChannel::query()->where('team_id', $team->id)->whereKey(array_map('intval', $channelIds))->get() as $channel) {
             if ($this->queue($channel, $message, $dedupeKey)) {
                 $sent++;
             }

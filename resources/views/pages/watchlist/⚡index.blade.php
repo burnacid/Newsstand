@@ -2,11 +2,15 @@
 
 use App\Models\Cve;
 use App\Models\CveProduct;
+use App\Models\Feed;
 use App\Models\Team;
 use App\Models\User;
 use App\Models\WatchlistItem;
+use App\Services\Feeds\AdvisoryCatalog;
+use App\Services\Teams\FeedAccess;
 use App\Services\Watchlist\WatchlistMatcher;
 use App\Support\ProductName;
+use App\Support\UrlNormalizer;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
@@ -25,6 +29,11 @@ new #[Title('Watchlist')] class extends Component {
     public string $product = '';
 
     public string $aliases = '';
+
+    /** @var list<string> exact NVD products picked for the item being edited ("vendor:product") */
+    public array $cpes = [];
+
+    public string $cpeInput = '';
 
     /** '' for the personal watchlist, or a team id. */
     #[Url(as: 'team')]
@@ -115,6 +124,89 @@ new #[Title('Watchlist')] class extends Component {
             ->pluck('product');
     }
 
+    /**
+     * NVD products (by CPE) that look like the item being edited, most CVEs first, plus the ones already picked.
+     *
+     * @return Collection<int, array{cpe: string, cves: int}>
+     */
+    #[Computed]
+    public function cpeSuggestions(): Collection
+    {
+        // Only the edit dialog shows these.
+        if ($this->editingId === null) {
+            return collect();
+        }
+
+        $vendorKey = ProductName::key($this->vendor);
+        $terms = collect([$this->product, ...explode(',', $this->aliases)])->map(fn ($t) => ProductName::key($t))->filter()->unique();
+
+        $found = $vendorKey === '' ? collect() : CveProduct::query()
+            ->where('source', 'nvd')
+            ->where('vendor_key', 'like', "%{$vendorKey}%")
+            ->when($terms->isNotEmpty(), fn ($q) => $q->where(function ($q) use ($terms) {
+                foreach ($terms as $term) {
+                    $q->orWhere('product_key', 'like', "%{$term}%");
+                }
+            }))
+            ->selectRaw('min(vendor) as vendor, min(product) as product, count(distinct cve_id) as cves')
+            ->groupBy('vendor_key', 'product_key')
+            ->orderByDesc('cves')
+            ->orderByRaw('min(product)')
+            ->limit(25)
+            ->get()
+            ->map(fn ($row) => ['cpe' => (string) ProductName::cpe($row->vendor.':'.$row->product), 'cves' => (int) $row->cves])
+            ->filter(fn (array $row) => $row['cpe'] !== '');
+
+        $picked = collect($this->cpes)
+            ->reject(fn (string $cpe) => $found->contains('cpe', $cpe))
+            ->map(fn (string $cpe) => ['cpe' => $cpe, 'cves' => $this->cveCount($cpe)]);
+
+        return $picked->concat($found)->values();
+    }
+
+    private function cveCount(string $cpe): int
+    {
+        [$vendor, $product] = array_pad(explode(':', $cpe, 2), 2, '');
+
+        return CveProduct::query()->where('vendor_key', ProductName::key($vendor))->where('product_key', ProductName::key($product))->count();
+    }
+
+    /** Add a CPE typed or pasted in the edit dialog. */
+    public function addCpe(): void
+    {
+        $cpe = ProductName::cpe($this->cpeInput);
+
+        if ($cpe === null) {
+            $this->addError('cpeInput', __('Enter a CPE such as cpe:2.3:a:citrix:netscaler_adc or citrix:netscaler_adc.'));
+
+            return;
+        }
+
+        if (! in_array($cpe, $this->cpes, true)) {
+            $this->cpes[] = $cpe;
+        }
+
+        $this->cpeInput = '';
+        $this->resetErrorBag('cpeInput');
+    }
+
+    /**
+     * Advisory feeds from vendors on this list that aren't followed yet (in your reader, or by the team).
+     *
+     * @return Collection<int, array{key: string, name: string, publisher: string}>
+     */
+    #[Computed]
+    public function advisorySuggestions(): Collection
+    {
+        $names = $this->items->flatMap(fn (WatchlistItem $item) => [$item->vendor, $item->product, ...($item->aliases ?? [])]);
+        $feedIds = $this->team ? $this->team->subscriptions()->select('feed_id')->toBase() : FeedAccess::feedIds(Auth::user());
+        $followed = Feed::whereIn('id', $feedIds)->pluck('url_hash')->flip();
+
+        return AdvisoryCatalog::forNames($names)
+            ->reject(fn (array $feed) => $followed->has(UrlNormalizer::hash($feed['url'])))
+            ->values();
+    }
+
     /** Popular vendors in the KEV catalog, for one-click adding. */
     #[Computed]
     public function popular(): Collection
@@ -138,12 +230,15 @@ new #[Title('Watchlist')] class extends Component {
             'vendor' => ['required', 'string', 'max:100'],
             'product' => ['nullable', 'string', 'max:100'],
             'aliases' => ['nullable', 'string', 'max:500'],
+            'cpes' => ['array', 'max:50'],
+            'cpes.*' => ['string', 'max:250'],
         ]);
 
         $data = [
             'vendor' => trim($this->vendor),
             'product' => trim($this->product) ?: null,
             'aliases' => collect(explode(',', $this->aliases))->map(fn ($a) => trim($a))->filter(fn ($a) => mb_strlen($a) >= 2)->unique()->values()->all() ?: null,
+            'cpes' => collect($this->cpes)->map(fn ($cpe) => ProductName::cpe((string) $cpe))->filter()->unique()->values()->all() ?: null,
         ];
 
         $duplicate = $this->scope()
@@ -170,7 +265,7 @@ new #[Title('Watchlist')] class extends Component {
 
         $found = $matcher->matchItem($item);
 
-        $this->reset('editingId', 'vendor', 'product', 'aliases');
+        $this->reset('editingId', 'vendor', 'product', 'aliases', 'cpes', 'cpeInput');
         unset($this->items, $this->popular);
         $this->dispatch('unread-changed');
 
@@ -179,7 +274,7 @@ new #[Title('Watchlist')] class extends Component {
 
     public function quickAdd(string $vendor, WatchlistMatcher $matcher): void
     {
-        $this->reset('editingId', 'product', 'aliases');
+        $this->reset('editingId', 'product', 'aliases', 'cpes', 'cpeInput');
         $this->vendor = $vendor;
         $this->save($matcher);
     }
@@ -194,6 +289,8 @@ new #[Title('Watchlist')] class extends Component {
         $this->vendor = $item->vendor;
         $this->product = (string) $item->product;
         $this->aliases = implode(', ', $item->aliases ?? []);
+        $this->cpes = $item->cpes ?? [];
+        $this->cpeInput = '';
         $this->resetErrorBag();
 
         Flux::modal('edit-item')->show();
@@ -201,7 +298,7 @@ new #[Title('Watchlist')] class extends Component {
 
     public function cancelEdit(): void
     {
-        $this->reset('editingId', 'vendor', 'product', 'aliases');
+        $this->reset('editingId', 'vendor', 'product', 'aliases', 'cpes', 'cpeInput');
     }
 
     public function setAlertLevel(int $id, string $level): void
@@ -250,6 +347,16 @@ new #[Title('Watchlist')] class extends Component {
             @endif
         </div>
     </div>
+
+    @if ($this->canManage && $this->advisorySuggestions->isNotEmpty())
+        <flux:callout icon="shield-check" color="emerald" data-test="watchlist-advisories"
+            :heading="trans_choice('Follow :list advisories straight from the source|Follow advisories from :list straight from the source', $this->advisorySuggestions->count(), ['list' => $this->advisorySuggestions->pluck('publisher')->join(', ', ' '.__('and').' ')])">
+            <flux:callout.text>{{ $this->team ? __('Add them to a team folder so everyone sees them.') : __('Newsstand has their security advisory feeds ready to follow.') }}</flux:callout.text>
+            <x-slot name="actions">
+                <flux:button size="sm" :href="$this->team ? route('teams.show', $this->team) : route('feeds.index')" wire:navigate>{{ __('Choose advisory feeds') }}</flux:button>
+            </x-slot>
+        </flux:callout>
+    @endif
 
     @if ($this->team && ! $this->canManage)
         <flux:callout icon="user-group" :heading="__('Shared by :team', ['team' => $this->team->name])">
@@ -317,6 +424,7 @@ new #[Title('Watchlist')] class extends Component {
                         <span>{{ trans_choice(':count known CVE|:count known CVEs', $item->cves) }}</span>
                         @if ($item->exploited)<span class="text-red-600 dark:text-red-400">{{ trans_choice(':count actively exploited|:count actively exploited', $item->exploited) }}</span>@endif
                         @if ($item->aliases)<span>{{ __('also: :aliases', ['aliases' => implode(', ', $item->aliases)]) }}</span>@endif
+                        @if ($item->cpes)<span title="{{ implode(', ', $item->cpes) }}" data-test="watch-cpes-{{ $item->id }}">{{ trans_choice('NVD products: :count exact match|NVD products: :count exact matches', count($item->cpes)) }}</span>@endif
                     </div>
                 </div>
                 @if ($this->canManage)
@@ -340,13 +448,39 @@ new #[Title('Watchlist')] class extends Component {
         @endforelse
     </div>
 
-    <flux:modal name="edit-item" class="md:w-[28rem]" x-on:close="$wire.cancelEdit()">
+    <flux:modal name="edit-item" class="md:w-[36rem]" x-on:close="$wire.cancelEdit()">
         <form wire:submit="save" class="space-y-5">
             <flux:heading size="lg">{{ __('Edit watchlist item') }}</flux:heading>
-            <flux:input wire:model="vendor" :label="__('Vendor')" list="watch-vendors" autocomplete="off" />
+            <flux:input wire:model.live.debounce.400ms="vendor" :label="__('Vendor')" list="watch-vendors" autocomplete="off" />
             <flux:error name="vendor" />
-            <flux:input wire:model="product" :label="__('Product')" :placeholder="__('Optional')" list="watch-products" autocomplete="off" />
-            <flux:input wire:model="aliases" :label="__('Other names')" :placeholder="__('Comma separated')" />
+            <flux:input wire:model.live.debounce.400ms="product" :label="__('Product')" :placeholder="__('Optional')" list="watch-products" autocomplete="off" />
+            <flux:input wire:model.live.debounce.400ms="aliases" :label="__('Other names')" :placeholder="__('Comma separated')" />
+
+            <flux:fieldset data-test="watch-cpe-picker">
+                <flux:legend>{{ __('Exact NVD products (CPE)') }}</flux:legend>
+                <flux:description>
+                    {{ __('Optional. Pick the products NVD lists for this item to match vulnerabilities on exactly those, instead of on similar names. Include old names of renamed products. CISA’s list is still matched by name.') }}
+                </flux:description>
+
+                @if ($this->cpeSuggestions->isNotEmpty())
+                    <flux:checkbox.group wire:model.live="cpes" class="mt-3 max-h-56 space-y-1.5 overflow-y-auto pe-1">
+                        @foreach ($this->cpeSuggestions as $suggestion)
+                            <flux:checkbox :value="$suggestion['cpe']" wire:key="cpe-{{ $suggestion['cpe'] }}"
+                                :label="$suggestion['cpe'].' · '.trans_choice(':count CVE|:count CVEs', $suggestion['cves'])" />
+                        @endforeach
+                    </flux:checkbox.group>
+                @else
+                    <flux:text size="sm" class="mt-3">{{ __('NVD lists no products like this yet. You can still add a CPE yourself.') }}</flux:text>
+                @endif
+
+                <div class="mt-3 flex items-start gap-2">
+                    <div class="flex-1">
+                        <flux:input wire:model="cpeInput" wire:keydown.enter.prevent="addCpe" size="sm" class="font-mono" placeholder="cpe:2.3:a:vendor:product" data-test="watch-cpe-input" />
+                        <flux:error name="cpeInput" />
+                    </div>
+                    <flux:button size="sm" wire:click="addCpe" data-test="watch-cpe-add">{{ __('Add') }}</flux:button>
+                </div>
+            </flux:fieldset>
             <div class="flex justify-end gap-2">
                 <flux:modal.close><flux:button variant="ghost">{{ __('Cancel') }}</flux:button></flux:modal.close>
                 <flux:button type="submit" variant="primary">{{ __('Save') }}</flux:button>

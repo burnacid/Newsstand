@@ -42,4 +42,10 @@ class Setting extends Model
         static::query()->whereKey($key)->delete();
         Cache::forget(self::CACHE_KEY);
     }
+
+    /** After the table changed behind the model's back (a restore). */
+    public static function flushCache(): void
+    {
+        Cache::forget(self::CACHE_KEY);
+    }
 }

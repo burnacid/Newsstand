@@ -4,8 +4,11 @@
 # The same image runs the web app, the Horizon queue worker and the scheduler
 # (see docker-compose.production.yml).
 
+# The vendor and assets stages produce the same files on every platform, so they run natively on the build
+# machine ($BUILDPLATFORM); only the runtime stage is built per target platform (linux/amd64, linux/arm64).
+
 # --- PHP dependencies ---------------------------------------------------------
-FROM composer:2 AS vendor
+FROM --platform=$BUILDPLATFORM composer:2 AS vendor
 WORKDIR /app
 COPY composer.json composer.lock ./
 # Extensions like pcntl/redis exist in the runtime image, not in this one.
@@ -14,7 +17,7 @@ COPY . .
 RUN composer dump-autoload --no-dev --optimize --classmap-authoritative --no-scripts
 
 # --- Front-end assets ---------------------------------------------------------
-FROM node:24-alpine AS assets
+FROM --platform=$BUILDPLATFORM node:24-alpine AS assets
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund

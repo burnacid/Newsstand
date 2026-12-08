@@ -25,8 +25,11 @@ export default () => ({
     },
 
     destroy() {
-        this.flushSeen();
+        // A new-stories check still in flight must not write to a torn-down component: Alpine would re-run the
+        // bar's x-show without its scope and log "newCount is not defined".
+        this.destroyed = true;
         clearInterval(this.pollTimer);
+        this.flushSeen();
         document.removeEventListener('livewire:navigating', this.onLeave);
         window.removeEventListener('pagehide', this.onLeave);
         document.removeEventListener('visibilitychange', this.onVisible);
@@ -35,12 +38,14 @@ export default () => ({
     // --- New stories ---
 
     async checkNew() {
-        if (document.hidden || this.checking) return;
+        if (document.hidden || this.checking || this.destroyed) return;
 
         this.checking = true;
 
         try {
             const count = await this.$wire.countNew();
+
+            if (this.destroyed) return;
 
             // Sidebar unread counts follow along.
             if (count > this.newCount) window.Livewire.dispatch('unread-changed');
@@ -56,7 +61,10 @@ export default () => ({
     async showNew() {
         this.newCount = 0;
         await this.$wire.showNew();
-        this.$refs.list.scrollTo({ top: 0, behavior: 'smooth' });
+
+        if (this.destroyed) return;
+
+        this.$refs.list?.scrollTo({ top: 0, behavior: 'smooth' });
     },
 
     isRiver() {
@@ -160,6 +168,32 @@ export default () => ({
             return;
         }
 
+        // Keys pressed inside an open menu or popover belong to it: Escape there closes the menu, not the story.
+        // (Closing the story at the same moment re-rendered the menu mid-close and threw a popover error.)
+        // (Not the dropdown's trigger button: once the menu is closed, Escape there closes the story again.)
+        if (target.closest?.('[popover], ui-menu, [data-flux-menu]')) {
+            return;
+        }
+
+        // A menu can stay open with focus outside it (a toggle re-renders the story and focus lands on the trigger);
+        // Escape then closes that menu first.
+        // (Menus only: the toast area and tooltips are popovers too, and must not swallow shortcuts.)
+        const openPopover = document.querySelector('ui-menu:popover-open, [data-flux-menu]:popover-open');
+
+        if (openPopover) {
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                openPopover.hidePopover();
+            }
+
+            return;
+        }
+
+        // Enter on a focused button or link does what that control does (e.g. opens that story).
+        if (event.key === 'Enter' && target.closest?.('button, a')) {
+            return;
+        }
+
         const river = this.isRiver();
         const withCurrent = (fn) => () => {
             const id = this.currentId();
@@ -181,7 +215,11 @@ export default () => ({
                 if (confirm('Mark every story here as read?')) this.$wire.markAllRead();
             },
             '/': () => this.$refs.search?.querySelector('input')?.focus() ?? this.$refs.search?.focus(),
-            Escape: () => this.$wire.closeEntry(),
+            Escape: () => {
+                const id = this.$wire.entryId;
+                // Back to the story's row (redrawn on close), so keyboard users continue where they were.
+                this.$wire.closeEntry().then(() => this.focusRow(id));
+            },
             '?': () => this.$flux.modal('shortcuts').show(),
         };
 
@@ -212,10 +250,18 @@ export default () => ({
         const el = items[index];
         el.scrollIntoView({ block: 'nearest' });
         this.$refs.pane?.scrollTo({ top: 0 });
-        this.$wire.select(Number(el.dataset.entryId));
+        const id = Number(el.dataset.entryId);
+        this.focusRow(id);
+        // The selected row is redrawn by the server, so focus it again once that is done.
+        this.$wire.select(id).then(() => this.focusRow(id));
 
         // Prefetch more when getting close to the end of the list.
         if (index >= items.length - 5) this.$wire.loadMore();
+    },
+
+    /** Focus a list row's title button: focus follows the selection, so screen readers announce it. */
+    focusRow(id) {
+        this.$root.querySelector(`[data-entry-id="${id}"] button`)?.focus({ preventScroll: true });
     },
 
     openTagMenu() {

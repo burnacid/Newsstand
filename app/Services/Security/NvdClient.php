@@ -61,7 +61,14 @@ class NvdClient
             'cvss_vector' => $vector ? Str::limit($vector, 250, '') : null,
             'description' => $description ?? $cve->description,
             'published_at' => $data['published'] ?? null,
-        ])->save();
+        ]);
+
+        // First time NVD has a score for it: a step on the CVE's timeline.
+        if ($score !== null && $cve->scored_at === null) {
+            $cve->scored_at = now();
+        }
+
+        $cve->save();
 
         CveProduct::record($cve->id, $this->products(is_array($data['configurations'] ?? null) ? $data['configurations'] : []), 'nvd');
 

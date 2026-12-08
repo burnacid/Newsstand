@@ -29,7 +29,8 @@ class CveExtractor
      */
     public function extract(Entry $entry): array
     {
-        return $this->extractFrom($entry, implode(' ', [$entry->title, $entry->summary, strip_tags((string) $entry->content)]));
+        // A space before every tag: "<h3>Fixes</h3><p>CVE-…" must not become "FixesCVE-…", which no longer has a word boundary.
+        return $this->extractFrom($entry, implode(' ', [$entry->title, $entry->summary, strip_tags(str_replace('<', ' <', (string) $entry->content))]));
     }
 
     /**
