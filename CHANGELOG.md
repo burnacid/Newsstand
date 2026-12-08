@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Fixed
+
+- NVD lookups failed with a bare "HTTP request returned status code 404" error. NVD answers 404 when it rejects
+  the request, and gives the reason in a header:
+  - A CVE ID that NVD rejects is now treated like a CVE NVD doesn't know yet: it's marked as checked and the lookup
+    isn't retried all day.
+  - A rejected API key now fails with "NVD rejected the API key … check NVD_API_KEY".
+
 ## [1.15.0] - 2026-12-04
 
 ### Added
