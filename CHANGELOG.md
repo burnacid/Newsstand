@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.15.1] - 2026-12-08
+
 ### Fixed
 
 - NVD lookups failed with a bare "HTTP request returned status code 404" error. NVD answers 404 when it rejects
@@ -546,7 +548,8 @@ First release.
 - Server-side fetches are protected against SSRF (private and reserved addresses refused, including after redirects).
 - The test suite refuses to run against a non-test database, so tests can never wipe real data.
 
-[Unreleased]: https://github.com/burnacid/Newsstand/compare/v1.15.0...HEAD
+[Unreleased]: https://github.com/burnacid/Newsstand/compare/v1.15.1...HEAD
+[1.15.1]: https://github.com/burnacid/Newsstand/compare/v1.15.0...v1.15.1
 [1.15.0]: https://github.com/burnacid/Newsstand/compare/v1.14.0...v1.15.0
 [1.14.0]: https://github.com/burnacid/Newsstand/compare/v1.13.0...v1.14.0
 [1.13.0]: https://github.com/burnacid/Newsstand/compare/v1.12.0...v1.13.0
