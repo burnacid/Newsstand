@@ -8,6 +8,7 @@ use App\Models\CveProduct;
 use App\Support\ProductName;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use RuntimeException;
 
 /** Looks up CVSS score, severity and description in the NVD API (v2). */
 class NvdClient
@@ -27,9 +28,20 @@ class NvdClient
             throw new NvdRateLimited("NVD rate limit reached (HTTP {$response->status()}).");
         }
 
-        $response->throw();
+        // NVD answers 404 for bad input and explains why in a "message" header.
+        $message = $response->status() === 404 ? $response->header('message') : '';
 
-        $data = $response->json('vulnerabilities.0.cve');
+        if (stripos($message, 'apiKey') !== false) {
+            throw new RuntimeException("NVD rejected the API key ({$message}); check NVD_API_KEY.");
+        }
+
+        $invalidId = stripos($message, 'cveId') !== false;
+
+        if (! $invalidId) {
+            $response->throw();
+        }
+
+        $data = $invalidId ? null : $response->json('vulnerabilities.0.cve');
         $cve->nvd_checked_at = now();
 
         if (! is_array($data)) {
