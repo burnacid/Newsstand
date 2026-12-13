@@ -214,6 +214,21 @@ it('opens the full text inline in the river and counts it as read', function () 
     $component->call('expand', $this->hidden->id)->assertDontSee('Body of Secret entry');
 });
 
+it('opens a story linked to directly while reading in the river', function () {
+    // A story link (?e=…), as on a vulnerability's page, with the river as the chosen layout.
+    Livewire::test('pages::reader.index')
+        ->call('setLayout', 'river')
+        ->set('entryId', $this->a->id)
+        ->assertSet('layout', 'river')
+        ->assertSee('Body of Zero-day in VPN')
+        ->assertSee('Back to the river')
+        ->assertSeeHtml('data-layout="story"')
+        ->call('closeEntry')
+        ->assertDontSee('Body of Zero-day in VPN')
+        ->assertDontSee('Back to the river')
+        ->assertSeeHtml('data-layout="river"');
+});
+
 it('marks entries read when scrolled past in the river', function () {
     $component = Livewire::test('pages::reader.index')
         ->call('setLayout', 'river')

@@ -152,6 +152,15 @@ new #[Layout('layouts::reader')] #[Title('Reader')] class extends Component {
         return $signals;
     }
 
+    /**
+     * River with one story open: a link to a story (?e=…, e.g. from a vulnerability) shows it
+     * full width in the reading pane; Back returns to the river.
+     */
+    public function riverStoryOpen(): bool
+    {
+        return $this->layout === 'river' && $this->entryId !== null;
+    }
+
     public function isTop(): bool
     {
         return $this->parsedSource()->type === 'top';
@@ -344,12 +353,13 @@ new #[Layout('layouts::reader')] #[Title('Reader')] class extends Component {
     }
 }; ?>
 
-<div class="flex h-[calc(100dvh-3.5rem)] lg:h-dvh" x-data="reader" data-layout="{{ $layout }}" @keydown.window="onKey($event)">
+<div class="flex h-[calc(100dvh-3.5rem)] lg:h-dvh" x-data="reader" data-layout="{{ $this->riverStoryOpen() ? 'story' : $layout }}" @keydown.window="onKey($event)">
     {{-- Entry list (or the river, full width) --}}
     <section @class([
         'flex w-full min-w-0 flex-col border-zinc-200 dark:border-zinc-700',
         'lg:w-[26rem] lg:shrink-0 lg:border-e xl:w-[30rem]' => $layout !== 'river',
         'hidden lg:flex' => $entryId && $layout !== 'river',
+        'hidden' => $this->riverStoryOpen(),
     ])>
         <header class="space-y-3 border-b border-zinc-200 px-4 pt-4 pb-3 dark:border-zinc-700">
             <div class="flex items-center justify-between gap-2">
@@ -480,14 +490,17 @@ new #[Layout('layouts::reader')] #[Title('Reader')] class extends Component {
         </div>
     </section>
 
-    {{-- Reading pane (not used by the river) --}}
-    @if ($layout !== 'river')
+    {{-- Reading pane (the river only uses it for a story linked to directly) --}}
+    @if ($layout !== 'river' || $entryId)
     <section @class(['min-w-0 flex-1 flex-col', 'flex' => $entryId, 'hidden lg:flex' => ! $entryId])>
         @if ($entry = $this->entry)
             <div class="flex items-center gap-1 border-b border-zinc-200 px-3 py-2 dark:border-zinc-700">
-                <flux:button size="sm" variant="ghost" icon="arrow-left" wire:click="closeEntry" class="lg:hidden">{{ __('Back') }}</flux:button>
-                <flux:button size="sm" variant="ghost" icon="chevron-up" x-on:click="move(-1)" class="max-lg:hidden" :tooltip="__('Previous') . ' (k)'" />
-                <flux:button size="sm" variant="ghost" icon="chevron-down" x-on:click="move(1)" class="max-lg:hidden" :tooltip="__('Next') . ' (j)'" />
+                <flux:button size="sm" variant="ghost" icon="arrow-left" wire:click="closeEntry" data-test="close-entry"
+                    @class(['lg:hidden' => ! $this->riverStoryOpen()])>{{ $this->riverStoryOpen() ? __('Back to the river') : __('Back') }}</flux:button>
+                @unless ($this->riverStoryOpen())
+                    <flux:button size="sm" variant="ghost" icon="chevron-up" x-on:click="move(-1)" class="max-lg:hidden" :tooltip="__('Previous') . ' (k)'" />
+                    <flux:button size="sm" variant="ghost" icon="chevron-down" x-on:click="move(1)" class="max-lg:hidden" :tooltip="__('Next') . ' (j)'" />
+                @endunless
 
                 <flux:spacer />
 
@@ -506,7 +519,7 @@ new #[Layout('layouts::reader')] #[Title('Reader')] class extends Component {
                 @endif
             </div>
 
-            <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain" x-ref="pane">
+            <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain" x-ref="pane" data-url="{{ $entry->url }}">
                 <x-reader.article :entry="$entry" wire:key="article-{{ $entry->id }}" :signals="$this->signals[$entry->id] ?? null">
                     <x-slot:badges>
                         <x-reader.tag-chips :tags="$this->entryTags[$entry->id] ?? []" />

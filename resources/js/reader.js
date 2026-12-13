@@ -279,6 +279,9 @@ export default () => ({
         const id = this.currentId();
         const el = this.$root.querySelector(`[data-entry-id="${id}"], [data-river-id="${id}"]`);
 
-        if (el?.dataset.url) window.open(el.dataset.url, '_blank', 'noopener,noreferrer');
+        // A story opened from a link in the river has no row in view: use the reading pane's.
+        const url = el?.dataset.url || this.$refs.pane?.dataset.url;
+
+        if (url) window.open(url, '_blank', 'noopener,noreferrer');
     },
 });
