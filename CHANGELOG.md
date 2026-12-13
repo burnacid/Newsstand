@@ -6,6 +6,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.15.3] - 2026-12-13
+
+### Changed
+
+- **Dependencies updated**: Laravel 13.46, Fortify 1.45, Livewire 4.4.12, Guzzle 8.7, Symfony 8.2.1 and the other
+  Composer packages within their ranges; Pest 5.4, PHPStan 2.4 and Larastan 3.16 for development. On the front end,
+  **Vite+ 1.10** (core 8.4.2000) and npm packages within their ranges, including Playwright 1.66 for the browser
+  checks. CI uses `actions/setup-node` 7.2.
+- The unused `@rollup/rollup-linux-x64-gnu` pin is gone: Vite+ builds with Rolldown, not Rollup.
+- Dependabot opens its pull requests against the `development` branch instead of `main`, and no longer proposes new
+  Node major versions for the Docker image; those move by hand, to the next LTS line.
+
+### Fixed
+
+- The browser page check (`tests/Browser/page-errors.mjs`) failed when there were no top stories in the last 48 hours;
+  it now skips opening one.
+
 ## [1.15.2] - 2026-12-13
 
 ### Fixed
@@ -556,7 +573,8 @@ First release.
 - Server-side fetches are protected against SSRF (private and reserved addresses refused, including after redirects).
 - The test suite refuses to run against a non-test database, so tests can never wipe real data.
 
-[Unreleased]: https://github.com/burnacid/Newsstand/compare/v1.15.2...HEAD
+[Unreleased]: https://github.com/burnacid/Newsstand/compare/v1.15.3...HEAD
+[1.15.3]: https://github.com/burnacid/Newsstand/compare/v1.15.2...v1.15.3
 [1.15.2]: https://github.com/burnacid/Newsstand/compare/v1.15.1...v1.15.2
 [1.15.1]: https://github.com/burnacid/Newsstand/compare/v1.15.0...v1.15.1
 [1.15.0]: https://github.com/burnacid/Newsstand/compare/v1.14.0...v1.15.0

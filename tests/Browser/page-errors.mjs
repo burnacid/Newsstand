@@ -43,7 +43,13 @@ await visit('reader river', '/reader?show=all', async () => {
     await page.locator('[data-test=layout-list]').click();
 });
 await visit('reader top stories', '/reader?s=top', async () => {
-    await page.locator('[data-entry-id]').first().click();
+    // Top stories only covers the last 48 hours: the test user may have none, which is no error.
+    const first = page.locator('[data-entry-id]').first();
+    if ((await first.count()) === 0) {
+        console.log('  (no top stories in the last 48 hours: skipped opening one)');
+        return;
+    }
+    await first.click();
     await page.waitForTimeout(800);
 });
 await visit('vulnerabilities', '/security', async () => {
