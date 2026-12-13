@@ -1,0 +1,30 @@
+// River layout: a story link from a vulnerability's page opens that story; Back returns to the river.
+// Usage: node tests/Browser/river-link-check.mjs CVE-2026-1234 [base-url]  (a CVE that has stories)
+import { chromium } from 'playwright';
+const base = process.argv[3] ?? 'http://127.0.0.1:8000';
+const cve = process.argv[2];
+const browser = await chromium.launch({ channel: process.env.PW_CHANNEL ?? 'msedge' });
+const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+page.on('pageerror', (e) => console.log('pageerror:', e.message));
+await page.goto(`${base}/login`);
+await page.fill('input[name=email]', 'playwright@example.test');
+await page.fill('input[name=password]', 'playwright-pass');
+await page.locator('button[type=submit]').first().click();
+await page.waitForURL(/\/(reader|dashboards)/, { timeout: 15000 });
+await page.goto(`${base}/reader`);
+await page.locator('[data-test=layout-river]').click();
+await page.waitForTimeout(1000);
+await page.goto(`${base}/security/cves/${cve}`);
+const link = page.locator('a[href*="/reader"][href*="e="]').first();
+const title = (await link.textContent()).trim();
+await link.click();
+await page.waitForTimeout(2000);
+console.log('url:', page.url());
+console.log('layout:', await page.locator('[x-data=reader]').getAttribute('data-layout'));
+console.log('pane shows story:', await page.locator('[x-ref=pane]').textContent().then(t => t.includes(title.slice(0, 30))).catch(() => false));
+await page.locator('[data-test=close-entry]').click();
+await page.waitForTimeout(1500);
+console.log('after back, layout:', await page.locator('[x-data=reader]').getAttribute('data-layout'), 'river rows:', await page.locator('[data-river-id]').count());
+await page.locator('[data-test=layout-list]').click();
+await page.waitForTimeout(500);
+await browser.close();

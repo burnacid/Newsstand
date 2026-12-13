@@ -2,6 +2,7 @@ version: 2
 updates:
   - package-ecosystem: "github-actions"
     directory: "/"
+    target-branch: "development"
     schedule:
       interval: "weekly"
     cooldown:
@@ -12,6 +13,7 @@ updates:
           - "*"
   - package-ecosystem: "composer"
     directory: "/"
+    target-branch: "development"
     schedule:
       interval: "weekly"
     cooldown:
@@ -23,6 +25,7 @@ updates:
           - "patch"
   - package-ecosystem: "npm"
     directory: "/"
+    target-branch: "development"
     schedule:
       interval: "weekly"
     cooldown:
@@ -34,6 +37,7 @@ updates:
           - "patch"
   - package-ecosystem: "docker"
     directory: "/"
+    target-branch: "development"
     schedule:
       interval: "weekly"
     cooldown:
@@ -43,3 +47,9 @@ updates:
         update-types:
           - "minor"
           - "patch"
+    ignore:
+      # Node majors (the assets build image) are moved by hand, to the next LTS line once it is LTS,
+      # not to every new Current release.
+      - dependency-name: "node"
+        update-types:
+          - "version-update:semver-major"
