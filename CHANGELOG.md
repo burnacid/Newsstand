@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+
+- **Dashboard widgets from chosen teams or folders**: search, top stories, vulnerabilities and watchlist widgets have
+  an "Only from" choice. Tick one or more folders, or on a personal dashboard your own feeds or one of your teams,
+  and the widget draws only from those. Leave them all unticked to use every feed, as before.
+- **Time window for the vulnerabilities widget**: the last 24 hours, 7, 14, 30 or 90 days (14 by default, as before).
+  The widget's header shows the window.
+
 ## [1.15.3] - 2026-12-13
 
 ### Changed

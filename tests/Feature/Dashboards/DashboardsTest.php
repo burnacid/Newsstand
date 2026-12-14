@@ -3,6 +3,7 @@
 use App\Models\Cve;
 use App\Models\Dashboard;
 use App\Models\Feed;
+use App\Models\Team;
 use App\Models\User;
 use App\Services\Reader\EntryQuery;
 use Livewire\Livewire;
@@ -388,4 +389,77 @@ it('only lets owners manage the public link', function () {
         ->call('togglePublicLink')->assertForbidden();
 
     expect($this->dashboard->fresh()->share_token)->toBeNull();
+});
+
+// --- Widget sources and time windows ---
+
+it('limits a widget to chosen teams and folders', function () {
+    $this->widget->delete(); // the feed widget would show the folder's stories anyway
+    $team = Team::query()->forceCreate(['name' => 'Red team']);
+    $team->members()->attach($this->owner->id, ['role' => 'member']);
+    $teamFeed = Feed::factory()->create(['title' => 'Team wire']);
+    $team->subscriptions()->create(['feed_id' => $teamFeed->id]);
+    dashStory($teamFeed, 'Team ransomware story');
+    dashStory($this->feed, 'Folder ransomware story');
+
+    $component = Livewire::actingAs($this->owner)->test('pages::dashboards.show', ['dashboard' => $this->dashboard])
+        ->call('newWidget')
+        ->set('wType', 'search')
+        ->set('wQuery', 'ransomware')
+        ->set('wSources', ['team:'.$team->id])
+        ->call('saveWidget')
+        ->assertHasNoErrors()
+        ->assertSee('Team ransomware story')
+        ->assertDontSee('Folder ransomware story');
+
+    $widget = $this->dashboard->widgets()->where('type', 'search')->first();
+    expect($widget->config['sources'])->toBe(['team:'.$team->id]);
+
+    $component->call('editWidget', $widget->id)
+        ->assertSet('wSources', ['team:'.$team->id])
+        ->set('wSources', ['folder:'.$this->folder->id])
+        ->call('saveWidget')
+        ->assertSee('Folder ransomware story')
+        ->assertDontSee('Team ransomware story');
+
+    // Both together, and none at all, show everything.
+    $component->call('editWidget', $widget->id)->set('wSources', ['folder:'.$this->folder->id, 'team:'.$team->id])->call('saveWidget')
+        ->assertSee('Folder ransomware story')->assertSee('Team ransomware story');
+    $component->call('editWidget', $widget->id)->set('wSources', [])->call('saveWidget')
+        ->assertSee('Folder ransomware story')->assertSee('Team ransomware story');
+    expect($widget->fresh()->config)->not->toHaveKey('sources');
+});
+
+it('refuses sources the dashboard owner cannot use', function () {
+    $otherTeam = Team::query()->forceCreate(['name' => 'Not ours']);
+    $otherFolder = $this->stranger->folders()->create(['name' => 'Private']);
+
+    Livewire::actingAs($this->owner)->test('pages::dashboards.show', ['dashboard' => $this->dashboard])
+        ->call('newWidget')
+        ->set('wType', 'top')
+        ->set('wSources', ['team:'.$otherTeam->id, 'folder:'.$otherFolder->id])
+        ->call('saveWidget')
+        ->assertHasErrors(['wSources.0', 'wSources.1']);
+});
+
+it('shows vulnerabilities from the chosen time window', function () {
+    $this->widget->delete();
+    $old = dashStory($this->feed, 'Old advisory', ['published_at' => now()->subDays(20)]);
+    $old->cves()->attach(Cve::create(['cve_id' => 'CVE-2024-0001', 'in_kev' => true, 'cvss_score' => 9.8, 'severity' => 'critical']));
+
+    $component = Livewire::actingAs($this->owner)->test('pages::dashboards.show', ['dashboard' => $this->dashboard])
+        ->call('newWidget')
+        ->set('wType', 'cves')
+        ->assertSet('wDays', 14)
+        ->call('saveWidget')
+        ->assertHasNoErrors()
+        ->assertDontSee('CVE-2024-0001')
+        ->assertSee('No vulnerabilities in the last 14 days.');
+
+    $widget = $this->dashboard->widgets()->where('type', 'cves')->first();
+
+    $component->call('editWidget', $widget->id)->set('wDays', 30)->call('saveWidget')->assertHasNoErrors()->assertSee('CVE-2024-0001');
+    expect($widget->fresh()->config['days'])->toBe(30);
+
+    $component->call('editWidget', $widget->id)->set('wDays', 5)->call('saveWidget')->assertHasErrors('wDays');
 });

@@ -7,6 +7,9 @@
         @endif
         <flux:icon :name="$widget->icon()" variant="micro" class="text-emerald-700 dark:text-emerald-400" />
         <h2 class="min-w-0 flex-1 truncate font-serif text-lg font-semibold">{{ $this->widgetTitle($widget) }}</h2>
+        @if ($widget->type === 'cves')
+            <span class="shrink-0 text-xs text-zinc-500 dark:text-zinc-400" data-test="widget-window">{{ $widget->days() === 1 ? __('24h') : __(':countd', ['count' => $widget->days()]) }}</span>
+        @endif
         @if ($editing)
             <flux:dropdown align="end">
                 <flux:button size="xs" variant="subtle" icon="arrows-pointing-out" :aria-label="__('Size')" :title="__('Size')" data-test="widget-size" />
@@ -36,7 +39,7 @@
                     <span class="shrink-0 text-xs text-zinc-500 dark:text-zinc-400">{{ trans_choice(':count story|:count stories', $cve->stories) }}</span>
                 </a>
             @empty
-                <p class="px-4 py-6 text-center text-sm text-zinc-500">{{ __('No vulnerabilities in the last two weeks.') }}</p>
+                <p class="px-4 py-6 text-center text-sm text-zinc-500">{{ $widget->days() === 1 ? __('No vulnerabilities in the last 24 hours.') : __('No vulnerabilities in the last :count days.', ['count' => $widget->days()]) }}</p>
             @endforelse
         @else
             @forelse ($items as $item)

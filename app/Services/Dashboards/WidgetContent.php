@@ -39,16 +39,17 @@ class WidgetContent
         $unreadOnly = $unreadOnly && $viewer !== null;
 
         if ($widget->type === 'cves') {
-            return $this->cves($dashboard, (string) ($widget->config['filter'] ?? 'kev'), $widget->limit());
+            return $this->cves($widget, $dashboard);
         }
 
         if ($widget->type === 'top') {
             // Rank first, then drop what the viewer read, so the order stays meaningful.
             $limit = $unreadOnly ? 50 : $widget->limit();
             $owner = $this->personalOwner($dashboard);
+            $scoped = $widget->sources() !== [];
             $entries = match (true) {
-                $dashboard->isTeamDashboard() => $this->top->forFeeds($this->feedIds($dashboard), $limit),
-                $owner !== null => $this->top->for($owner, $limit),
+                $dashboard->isTeamDashboard() => $this->top->forFeeds($this->widgetFeedIds($widget, $dashboard), $limit),
+                $owner !== null => $this->top->for($owner, $limit, $scoped ? $this->widgetFeedIds($widget, $dashboard) : null),
                 default => collect(),
             };
         } else {
@@ -118,6 +119,48 @@ class WidgetContent
     }
 
     /**
+     * Feed ids a widget draws from (subquery): the dashboard's feeds, narrowed to the widget's
+     * sources when it has any: "folder:ID", "team:ID" (a team the owner is in; personal dashboards)
+     * or "personal" (the owner's own subscriptions). Several sources combine.
+     */
+    public function widgetFeedIds(DashboardWidget $widget, Dashboard $dashboard): QueryBuilder
+    {
+        $sources = $widget->sources();
+
+        if ($sources === []) {
+            return $this->feedIds($dashboard);
+        }
+
+        $folders = $teams = [];
+        $personal = false;
+
+        foreach ($sources as $source) {
+            [$kind, $id] = array_pad(explode(':', $source, 2), 2, '');
+            match ($kind) {
+                'folder' => $folders[] = (int) $id,
+                'team' => $teams[] = (int) $id,
+                'personal' => $personal = true,
+                default => null,
+            };
+        }
+
+        $owner = $this->personalOwner($dashboard);
+
+        if ($owner === null) {
+            // A team dashboard only offers the team's own folders.
+            $teams = [];
+            $personal = false;
+        }
+
+        // Narrow the dashboard's own feeds, so a source the owner lost access to shows nothing.
+        return $this->feedIds($dashboard)->where(fn (QueryBuilder $q) => $q
+            ->whereRaw('1 = 0')
+            ->when($folders !== [], fn (QueryBuilder $q) => $q->orWhereIn('folder_id', $folders))
+            ->when($teams !== [], fn (QueryBuilder $q) => $q->orWhereIn('team_id', $teams))
+            ->when($personal, fn (QueryBuilder $q) => $q->orWhere('user_id', $owner?->id)));
+    }
+
+    /**
      * Stories with a tag (subquery): one of the team's tags on a team dashboard, one of the
      * owner's own tags on a personal one. Null when the tag doesn't belong there.
      */
@@ -152,7 +195,7 @@ class WidgetContent
             ->orderByDesc('entries.published_at')
             ->orderByDesc('entries.id');
 
-        $feeds = $this->feedIds($dashboard);
+        $feeds = $this->widgetFeedIds($widget, $dashboard);
 
         switch ($widget->type) {
             case 'feed':
@@ -192,7 +235,7 @@ class WidgetContent
         return match ($widget->type) {
             'feed' => $this->query->withoutCopiesIn($query, null),
             'folder' => $this->query->withoutCopiesIn($query, $this->feedIds($dashboard, (int) ($config['folder_id'] ?? 0))),
-            'search', 'watchlist' => $this->query->withoutCopiesIn($query, $this->feedIds($dashboard)),
+            'search', 'watchlist' => $this->query->withoutCopiesIn($query, $this->widgetFeedIds($widget, $dashboard)),
             default => $query,
         };
     }
@@ -212,12 +255,14 @@ class WidgetContent
     }
 
     /** @return Collection<int, Cve> */
-    private function cves(Dashboard $dashboard, string $filter, int $limit): Collection
+    private function cves(DashboardWidget $widget, Dashboard $dashboard): Collection
     {
+        $filter = (string) ($widget->config['filter'] ?? 'kev');
+        $limit = $widget->limit();
         $mentions = DB::table('cve_entry')
             ->join('entries', 'entries.id', '=', 'cve_entry.entry_id')
-            ->whereIn('entries.feed_id', $this->feedIds($dashboard))
-            ->where('entries.published_at', '>=', now()->subDays(14))
+            ->whereIn('entries.feed_id', $this->widgetFeedIds($widget, $dashboard))
+            ->where('entries.published_at', '>=', now()->subDays($widget->days()))
             ->groupBy('cve_entry.cve_id')
             ->selectRaw('cve_entry.cve_id, count(*) as stories, max(entries.published_at) as last_mentioned_at');
 
