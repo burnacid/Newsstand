@@ -4,11 +4,13 @@ namespace App\Livewire\Concerns\Dashboards;
 
 use App\Models\Dashboard;
 use App\Models\DashboardWidget;
+use App\Services\Dashboards\Layout;
 use App\Services\Teams\FeedAccess;
 use Flux\Flux;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\Renderless;
 
 /**
  * The dashboard page's widget editor: adding, configuring, resizing, removing and ordering widgets, and the feeds,
@@ -38,6 +40,9 @@ trait EditsWidgets
 
     public string $wFilter = 'kev';
 
+    /** Markdown text of a note widget */
+    public string $wBody = '';
+
     /** @var list<string> teams / folders a scoped widget draws from, e.g. ['folder:3', 'team:2']; empty for all */
     public array $wSources = [];
 
@@ -45,7 +50,11 @@ trait EditsWidgets
 
     public int $wLimit = 8;
 
-    public string $wSize = 'normal';
+    /** Width in columns of 12 */
+    public int $wWidth = 4;
+
+    /** Height in rows */
+    public int $wHeight = 6;
 
     /**
      * Widget options come from whoever the content belongs to: the team's feeds, folders and tags
@@ -121,16 +130,7 @@ trait EditsWidgets
             'feed' => $o['feeds']->firstWhere('id', $c['feed_id'] ?? null)['title'] ?? __('Feed'),
             'folder' => $o['folders']->firstWhere('id', $c['folder_id'] ?? null)?->name ?? __('Folder'),
             'tag' => '#'.($o['tags']->firstWhere('id', $c['tag_id'] ?? null)?->name ?? __('tag')),
-            'search' => __('Search: :q', ['q' => $c['query'] ?? '']),
-            'starred' => __('Starred by :name', ['name' => $this->dashboard->curatorName()]),
-            'top' => __('Top stories'),
-            'watchlist' => __(':name’s watchlist', ['name' => $this->dashboard->curatorName()]),
-            'cves' => match ($c['filter'] ?? 'kev') {
-                'critical' => __('Critical vulnerabilities'),
-                'mentioned' => __('Vulnerabilities in the news'),
-                default => __('Actively exploited'),
-            },
-            default => $widget->type,
+            default => $widget->defaultTitle($this->dashboard->curatorName()),
         };
     }
 
@@ -162,14 +162,24 @@ trait EditsWidgets
         $this->wFolderId = (string) ($c['folder_id'] ?? '');
         $this->wTagId = (string) ($c['tag_id'] ?? '');
         $this->wQuery = (string) ($c['query'] ?? '');
-        $this->wFilter = (string) ($c['filter'] ?? 'kev');
+        $this->wFilter = $widget->cveFilter();
+        $this->wBody = $widget->body();
         // Drop sources that are gone (a deleted folder, a team the owner left), so saving still works.
         $this->wSources = array_values(array_intersect($widget->sources(), array_keys($this->sourceOptions())));
         $this->wDays = $widget->days();
         $this->wLimit = $widget->limit();
-        $this->wSize = $widget->size;
+        $this->wWidth = $widget->w;
+        $this->wHeight = $widget->h;
 
         Flux::modal('widget')->show();
+    }
+
+    /** A new widget starts at a height that suits what it shows. */
+    public function updatedWType(): void
+    {
+        if ($this->widgetId === null) {
+            $this->wHeight = DashboardWidget::defaultHeight($this->wType);
+        }
     }
 
     public function saveWidget(): void
@@ -179,42 +189,48 @@ trait EditsWidgets
 
         $this->validate([
             'wType' => ['required', Rule::in($this->widgetTypes())],
-            'wSize' => ['required', Rule::in(DashboardWidget::SIZES)],
+            'wWidth' => ['required', 'integer', 'min:1', 'max:'.Layout::COLUMNS],
+            'wHeight' => ['required', 'integer', 'min:'.Layout::MIN_H, 'max:'.Layout::MAX_H],
             'wTitle' => ['nullable', 'string', 'max:100'],
             'wLimit' => ['integer', 'min:3', 'max:20'],
             'wFeedId' => ['exclude_unless:wType,feed', 'required', Rule::in($o['feeds']->pluck('id')->map(fn ($id) => (string) $id)->all())],
             'wFolderId' => ['exclude_unless:wType,folder', 'required', Rule::in($o['folders']->pluck('id')->map(fn ($id) => (string) $id)->all())],
             'wTagId' => ['exclude_unless:wType,tag', 'required', Rule::in($o['tags']->pluck('id')->map(fn ($id) => (string) $id)->all())],
             'wQuery' => ['exclude_unless:wType,search', 'required', 'string', 'max:200'],
-            'wFilter' => ['in:kev,critical,mentioned'],
-            'wDays' => ['exclude_unless:wType,cves', 'integer', Rule::in(DashboardWidget::CVE_DAYS)],
+            'wFilter' => [Rule::in(DashboardWidget::CVE_FILTERS)],
+            'wDays' => [Rule::excludeIf(! in_array($this->wType, DashboardWidget::WINDOWED_TYPES, true)), 'integer', Rule::in(DashboardWidget::WINDOW_DAYS)],
+            'wBody' => ['exclude_unless:wType,note', 'required', 'string', 'max:'.DashboardWidget::BODY_MAX],
             'wSources' => ['array'],
             'wSources.*' => ['string', Rule::in(array_keys($this->sourceOptions()))],
         ], [], [
-            'wFeedId' => __('feed'), 'wFolderId' => __('folder'), 'wTagId' => __('tag'), 'wQuery' => __('search'),
+            'wFeedId' => __('feed'), 'wFolderId' => __('folder'), 'wTagId' => __('tag'), 'wQuery' => __('search'), 'wBody' => __('text'),
             'wSources.*' => __('source'),
         ]);
 
         $scoped = in_array($this->wType, DashboardWidget::SCOPED_TYPES, true);
 
         $config = array_filter([
-            'limit' => $this->wLimit,
+            'limit' => in_array($this->wType, DashboardWidget::UNCOUNTED_TYPES, true) ? null : $this->wLimit,
             'sources' => $scoped && $this->wSources !== [] ? array_values(array_unique($this->wSources)) : null,
-            'days' => $this->wType === 'cves' ? $this->wDays : null,
+            'days' => in_array($this->wType, DashboardWidget::WINDOWED_TYPES, true) ? $this->wDays : null,
             'feed_id' => $this->wType === 'feed' ? (int) $this->wFeedId : null,
             'folder_id' => $this->wType === 'folder' ? (int) $this->wFolderId : null,
             'tag_id' => $this->wType === 'tag' ? (int) $this->wTagId : null,
             'query' => $this->wType === 'search' ? trim($this->wQuery) : null,
             'filter' => $this->wType === 'cves' ? $this->wFilter : null,
+            'body' => $this->wType === 'note' ? trim($this->wBody) : null,
         ], fn ($v) => $v !== null);
 
-        $data = ['type' => $this->wType, 'title' => $this->wTitle ?: null, 'config' => $config, 'size' => $this->wSize];
+        $data = ['type' => $this->wType, 'title' => $this->wTitle ?: null, 'config' => $config, 'w' => $this->wWidth, 'h' => $this->wHeight];
 
         if ($this->widgetId) {
             $this->findWidget($this->widgetId)->update($data);
         } else {
-            $this->dashboard->widgets()->create([...$data, 'position' => (int) $this->dashboard->widgets()->max('position') + 1]);
+            // The model puts it in the first free spot.
+            $this->dashboard->widgets()->create($data);
         }
+
+        $this->settleLayout();
 
         Flux::modal('widget')->close();
         $this->editing = true;
@@ -229,40 +245,65 @@ trait EditsWidgets
             : DashboardWidget::TYPES;
     }
 
-    public function resizeWidget(int $id, string $size): void
+    /** Set a widget's width and/or height from its menu (the grid can also resize by dragging). */
+    public function resizeWidget(int $id, ?int $w = null, ?int $h = null): void
     {
         $this->authorize('update', $this->dashboard);
+        $widget = $this->findWidget($id);
 
-        if (in_array($size, DashboardWidget::SIZES, true)) {
-            $this->findWidget($id)->update(['size' => $size]);
-            unset($this->dashboard);
-        }
+        $widget->update(array_filter([
+            'w' => $w !== null && in_array($w, DashboardWidget::WIDTHS, true) ? $w : null,
+            'h' => $h !== null && in_array($h, DashboardWidget::HEIGHTS, true) ? $h : null,
+        ], fn ($v) => $v !== null));
+
+        $this->settleLayout();
     }
 
     public function removeWidget(int $id): void
     {
         $this->authorize('update', $this->dashboard);
         $this->findWidget($id)->delete();
-        unset($this->dashboard, $this->contents);
+        $this->settleLayout();
+        unset($this->contents);
     }
 
-    public function sortWidget(int $id, int $position): void
+    /**
+     * The grid editor moved or resized widgets: store where every widget now is. The page is
+     * already showing it, so nothing needs re-rendering.
+     *
+     * @param  array<int, mixed>  $items  [{id, x, y, w, h}, ...]
+     */
+    #[Renderless]
+    public function saveLayout(array $items): void
     {
         $this->authorize('update', $this->dashboard);
 
-        $ids = $this->dashboard->widgets->pluck('id')->reject(fn ($other) => $other === $id)->values()->all();
+        $moved = collect($items)
+            ->filter(fn ($item) => is_array($item) && isset($item['id'], $item['x'], $item['y'], $item['w'], $item['h'])
+                && collect([$item['id'], $item['x'], $item['y'], $item['w'], $item['h']])->every(fn ($v) => is_int($v) || (is_string($v) && ctype_digit($v))))
+            ->keyBy(fn (array $item) => (int) $item['id']);
 
-        if (! $this->dashboard->widgets->contains('id', $id)) {
-            return;
+        $this->settleLayout($moved->all());
+    }
+
+    /**
+     * Settle the grid (no overlaps, everything floated up) and store it, with positions in reading order.
+     *
+     * @param  array<int, array<string, mixed>>  $changes  widget id => new x, y, w, h
+     */
+    private function settleLayout(array $changes = []): void
+    {
+        $widgets = $this->dashboard->widgets()->get();
+        $layout = Layout::settle($widgets->map(fn (DashboardWidget $w) => isset($changes[$w->id])
+            ? ['id' => $w->id, 'x' => (int) $changes[$w->id]['x'], 'y' => (int) $changes[$w->id]['y'], 'w' => (int) $changes[$w->id]['w'], 'h' => (int) $changes[$w->id]['h']]
+            : $w->layout())->all());
+
+        foreach ($layout as $position => $place) {
+            $widget = $widgets->firstWhere('id', $place['id']);
+            $widget?->fill([...array_diff_key($place, ['id' => 0]), 'position' => $position])->save();
         }
 
-        array_splice($ids, max(0, min($position, count($ids))), 0, [$id]);
-
-        foreach ($ids as $index => $widgetId) {
-            DashboardWidget::whereKey($widgetId)->update(['position' => $index]);
-        }
-
-        unset($this->dashboard, $this->contents);
+        unset($this->dashboard);
     }
 
     private function findWidget(int $id): DashboardWidget
@@ -272,7 +313,7 @@ trait EditsWidgets
 
     private function resetWidgetForm(): void
     {
-        $this->reset('widgetId', 'wType', 'wTitle', 'wFeedId', 'wFolderId', 'wTagId', 'wQuery', 'wFilter', 'wSources', 'wDays', 'wLimit', 'wSize');
+        $this->reset('widgetId', 'wType', 'wTitle', 'wFeedId', 'wFolderId', 'wTagId', 'wQuery', 'wFilter', 'wBody', 'wSources', 'wDays', 'wLimit', 'wWidth', 'wHeight');
         $this->resetErrorBag();
     }
 }

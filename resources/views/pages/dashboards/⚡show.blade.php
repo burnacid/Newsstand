@@ -201,12 +201,36 @@ new #[Title('Dashboard')] class extends Component {
         </div>
     @endif
 
-    {{-- wire:sort only initializes when the element is created, so re-create the grid when switching to edit mode. --}}
-    <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3" wire:key="widgets-{{ $editing ? 'edit' : 'view' }}" @if ($editing) wire:sort="sortWidget" @endif>
-        @foreach ($dashboard->widgets as $widget)
-            @php($items = $this->contents[$widget->id] ?? collect())
-            @include('partials.dashboards.widget')
-        @endforeach
+    {{--
+        Viewing: a CSS grid placed from each widget's x, y, w, h. Editing: gridstack moves and resizes the same
+        widgets (dashboard-grid.js) and owns their place attributes (wire:ignore.self), so the grid is re-created
+        whenever the stored layout changes (added, removed or resized from a menu).
+    --}}
+    <div class="dash-grid-wrap">
+        @if ($editing)
+            <div class="grid-stack dash-edit" x-data="dashboardGrid" wire:ignore.self data-test="widget-grid"
+                wire:key="widgets-edit-{{ md5($dashboard->widgets->map(fn ($w) => implode(',', $w->layout()))->implode(';')) }}">
+                @foreach ($dashboard->widgets as $widget)
+                    @php($items = $this->contents[$widget->id] ?? collect())
+                    <div class="grid-stack-item" wire:key="gs-{{ $widget->id }}" wire:ignore.self
+                        gs-id="{{ $widget->id }}" gs-x="{{ $widget->x }}" gs-y="{{ $widget->y }}" gs-w="{{ $widget->w }}" gs-h="{{ $widget->h }}"
+                        gs-min-h="{{ \App\Services\Dashboards\Layout::MIN_H }}" gs-max-h="{{ \App\Services\Dashboards\Layout::MAX_H }}">
+                        <div class="grid-stack-item-content">
+                            @include('partials.dashboards.widget')
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+        @else
+            <div class="dash-grid" wire:key="widgets-view" data-test="widget-grid">
+                @foreach ($dashboard->widgets as $widget)
+                    @php($items = $this->contents[$widget->id] ?? collect())
+                    <div class="dash-cell" wire:key="cell-{{ $widget->id }}" style="--x: {{ $widget->x }}; --y: {{ $widget->y }}; --w: {{ $widget->w }}; --h: {{ $widget->h }}">
+                        @include('partials.dashboards.widget')
+                    </div>
+                @endforeach
+            </div>
+        @endif
     </div>
 
     {{-- Story --}}

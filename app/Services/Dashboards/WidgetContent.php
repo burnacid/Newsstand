@@ -6,9 +6,12 @@ use App\Models\Cve;
 use App\Models\Dashboard;
 use App\Models\DashboardWidget;
 use App\Models\Entry;
+use App\Models\EntryNote;
 use App\Models\User;
+use App\Models\WatchlistItem;
 use App\Services\Reader\EntryQuery;
 use App\Services\Reader\TopStories;
+use App\Services\Teams\FeedAccess;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Collection;
@@ -31,15 +34,31 @@ class WidgetContent
     /**
      * @param  bool  $unreadOnly  hide stories the viewer has read (ignored without a viewer)
      * @param  list<int>  $keep  stories to show anyway (opened during this visit)
-     * @return Collection<int, Entry>|Collection<int, Cve>
+     * @return Collection<int, mixed> stories (Entry), CVEs (Cve), notes (EntryNote) or rows (object)
      */
     public function for(DashboardWidget $widget, ?User $viewer, bool $unreadOnly = false, array $keep = []): Collection
     {
         $dashboard = $widget->dashboard;
         $unreadOnly = $unreadOnly && $viewer !== null;
 
-        if ($widget->type === 'cves') {
-            return $this->cves($widget, $dashboard);
+        // Working material stays off public links.
+        if ($viewer === null && $widget->isPrivate()) {
+            return collect();
+        }
+
+        $other = match ($widget->type) {
+            'cves' => $this->cves($widget, $dashboard),
+            'kev' => $this->kev($widget),
+            'products' => $this->products($widget, $dashboard),
+            'vendors' => $this->vendors($widget, $dashboard),
+            'stats' => $this->stats($widget, $dashboard),
+            'notes' => $this->notes($widget, $dashboard),
+            'note' => collect(),
+            default => null,
+        };
+
+        if ($other !== null) {
+            return $other;
         }
 
         if ($widget->type === 'top') {
@@ -93,6 +112,8 @@ class WidgetContent
             $visible = match ($widget->type) {
                 'tag' => (bool) $this->taggedEntryIds($dashboard, (int) ($widget->config['tag_id'] ?? 0))?->where('entry_tag.entry_id', $entryId)->exists(),
                 'starred' => $owner !== null && DB::table('entry_user')->where('user_id', $owner->id)->where('entry_id', $entryId)->whereNotNull('starred_at')->exists(),
+                'later' => $owner !== null && DB::table('entry_user')->where('user_id', $owner->id)->where('entry_id', $entryId)->whereNotNull('read_later_at')->exists(),
+                'notes' => $this->notesQuery($dashboard)->where('entry_id', $entryId)->exists(),
                 default => false,
             };
 
@@ -222,10 +243,12 @@ class WidgetContent
                 $query->whereIn('entries.id', $tagged);
                 break;
             case 'starred':
+            case 'later':
                 if ($owner === null) {
                     return null;
                 }
-                $query->whereIn('entries.id', DB::table('entry_user')->select('entry_id')->where('user_id', $owner->id)->whereNotNull('starred_at'));
+                $column = $widget->type === 'starred' ? 'starred_at' : 'read_later_at';
+                $query->whereIn('entries.id', DB::table('entry_user')->select('entry_id')->where('user_id', $owner->id)->whereNotNull($column));
                 break;
             default:
                 return null;
@@ -238,6 +261,24 @@ class WidgetContent
             'search', 'watchlist' => $this->query->withoutCopiesIn($query, $this->widgetFeedIds($widget, $dashboard)),
             default => $query,
         };
+    }
+
+    /**
+     * Watchlist items behind the dashboard: the team's, or the owner's own and their teams'.
+     *
+     * @return Builder<WatchlistItem>
+     */
+    private function watchlistItems(Dashboard $dashboard): Builder
+    {
+        if ($dashboard->isTeamDashboard()) {
+            return WatchlistItem::query()->where('team_id', $dashboard->team_id);
+        }
+
+        $owner = $this->personalOwner($dashboard);
+
+        return $owner
+            ? WatchlistItem::query()->where(fn (Builder $q) => $q->where('user_id', $owner->id)->orWhereIn('team_id', FeedAccess::teamIds($owner)))
+            : WatchlistItem::query()->whereRaw('1 = 0');
     }
 
     private function watchlistEntryIds(Dashboard $dashboard): QueryBuilder
@@ -254,15 +295,21 @@ class WidgetContent
             ->where('watchlist_items.team_id', $dashboard->team_id);
     }
 
+    /** CVE mentions (cve_entry rows) in the widget's feeds within its window. */
+    private function mentions(DashboardWidget $widget, Dashboard $dashboard): QueryBuilder
+    {
+        return DB::table('cve_entry')
+            ->join('entries', 'entries.id', '=', 'cve_entry.entry_id')
+            ->whereIn('entries.feed_id', $this->widgetFeedIds($widget, $dashboard))
+            ->where('entries.published_at', '>=', now()->subDays($widget->days()));
+    }
+
     /** @return Collection<int, Cve> */
     private function cves(DashboardWidget $widget, Dashboard $dashboard): Collection
     {
-        $filter = (string) ($widget->config['filter'] ?? 'kev');
+        $filter = $widget->cveFilter();
         $limit = $widget->limit();
-        $mentions = DB::table('cve_entry')
-            ->join('entries', 'entries.id', '=', 'cve_entry.entry_id')
-            ->whereIn('entries.feed_id', $this->widgetFeedIds($widget, $dashboard))
-            ->where('entries.published_at', '>=', now()->subDays($widget->days()))
+        $mentions = $this->mentions($widget, $dashboard)
             ->groupBy('cve_entry.cve_id')
             ->selectRaw('cve_entry.cve_id, count(*) as stories, max(entries.published_at) as last_mentioned_at');
 
@@ -270,11 +317,173 @@ class WidgetContent
             ->joinSub($mentions, 'm', 'm.cve_id', '=', 'cves.id')
             ->when($filter === 'kev', fn ($q) => $q->where('in_kev', true))
             ->when($filter === 'critical', fn ($q) => $q->where('cvss_score', '>=', 9))
+            ->when($filter === 'ransomware', fn ($q) => $q->where('in_kev', true)->where('kev_ransomware', true))
+            // The likeliest to be exploited first (FIRST EPSS).
+            ->when($filter === 'likely', fn ($q) => $q->where('epss_score', '>=', Cve::EPSS_LIKELY)->orderByDesc('epss_score'))
             ->orderByDesc('in_kev')
             ->orderByRaw('cvss_score is null, cvss_score desc')
             ->orderByDesc('m.last_mentioned_at')
             ->limit($limit)
             ->get(['cves.*', 'm.stories', 'm.last_mentioned_at']);
+    }
+
+    /**
+     * CVEs most recently added to the CISA KEV catalog: the whole catalog, not only what the
+     * dashboard's feeds mention, with how many of the dashboard's stories mention each.
+     *
+     * @return Collection<int, Cve>
+     */
+    private function kev(DashboardWidget $widget): Collection
+    {
+        $cves = Cve::query()
+            ->where('in_kev', true)
+            ->where('kev_added_on', '>=', now()->subDays($widget->days())->toDateString())
+            ->orderByDesc('kev_added_on')
+            ->orderByRaw('cvss_score is null, cvss_score desc')
+            ->orderByDesc('id')
+            ->limit($widget->limit())
+            ->get();
+
+        $stories = $cves->isEmpty() ? collect() : DB::table('cve_entry')
+            ->join('entries', 'entries.id', '=', 'cve_entry.entry_id')
+            ->whereIn('entries.feed_id', $this->feedIds($widget->dashboard))
+            ->whereIn('cve_entry.cve_id', $cves->modelKeys())
+            ->groupBy('cve_entry.cve_id')
+            ->selectRaw('cve_entry.cve_id, count(*) as stories')
+            ->pluck('stories', 'cve_id');
+
+        return $cves->each(fn (Cve $cve) => $cve->setAttribute('stories', (int) ($stories[$cve->id] ?? 0)));
+    }
+
+    /**
+     * Watched products, each with the CVEs affecting it that the widget's feeds mentioned in the
+     * window (and how many of those are exploited), and its stories in the window.
+     *
+     * @return Collection<int, object{item: WatchlistItem, label: string, cves: int, kev: int, stories: int<0, max>}&\stdClass>
+     */
+    private function products(DashboardWidget $widget, Dashboard $dashboard): Collection
+    {
+        $mentioned = $this->mentions($widget, $dashboard)->select('cve_entry.cve_id');
+        $feeds = $this->widgetFeedIds($widget, $dashboard);
+        $since = now()->subDays($widget->days());
+
+        return $this->watchlistItems($dashboard)->get()
+            ->map(function (WatchlistItem $item) use ($mentioned, $feeds, $since) {
+                $cves = DB::table('cves')
+                    ->whereIn('id', $item->cveProducts()->select('cve_id'))
+                    ->whereIn('id', clone $mentioned)
+                    ->selectRaw('count(*) as cves')
+                    ->selectRaw('count(case when in_kev = ? then 1 end) as kev', [true])
+                    ->first();
+
+                $stories = DB::table('watchlist_hits')
+                    ->join('entries', 'entries.id', '=', 'watchlist_hits.entry_id')
+                    ->where('watchlist_hits.watchlist_item_id', $item->id)
+                    ->whereIn('entries.feed_id', clone $feeds)
+                    ->where('entries.published_at', '>=', $since)
+                    ->count();
+
+                return (object) [
+                    'item' => $item,
+                    'label' => $item->label(),
+                    'cves' => (int) ($cves->cves ?? 0),
+                    'kev' => (int) ($cves->kev ?? 0),
+                    'stories' => $stories,
+                ];
+            })
+            ->sortBy([['kev', 'desc'], ['cves', 'desc'], ['stories', 'desc'], ['label', 'asc']])
+            ->take($widget->limit())
+            ->values();
+    }
+
+    /**
+     * Vendors most often affected by the CVEs the widget's feeds mentioned in the window.
+     *
+     * @return Collection<int, object{vendor: string, cves: int, kev: int, stories: int}&\stdClass>
+     */
+    private function vendors(DashboardWidget $widget, Dashboard $dashboard): Collection
+    {
+        return $this->mentions($widget, $dashboard)
+            ->join('cve_products', 'cve_products.cve_id', '=', 'cve_entry.cve_id')
+            ->join('cves', 'cves.id', '=', 'cve_entry.cve_id')
+            ->groupBy('cve_products.vendor_key')
+            ->selectRaw('max(cve_products.vendor) as vendor')
+            ->selectRaw('count(distinct cve_entry.cve_id) as cves')
+            ->selectRaw('count(distinct case when cves.in_kev = ? then cves.id end) as kev', [true])
+            ->selectRaw('count(distinct cve_entry.entry_id) as stories')
+            ->orderByDesc('cves')
+            ->orderByDesc('stories')
+            ->orderBy('cve_products.vendor_key')
+            ->limit($widget->limit())
+            ->get()
+            ->map(fn (object $row) => (object) [
+                'vendor' => (string) $row->vendor,
+                'cves' => (int) $row->cves,
+                'kev' => (int) $row->kev,
+                'stories' => (int) $row->stories,
+            ]);
+    }
+
+    /**
+     * Counts for the window in the widget's feeds.
+     *
+     * @return Collection<int, object{key: string, value: int}&\stdClass>
+     */
+    private function stats(DashboardWidget $widget, Dashboard $dashboard): Collection
+    {
+        $feeds = $this->widgetFeedIds($widget, $dashboard);
+        $since = now()->subDays($widget->days());
+
+        $stories = DB::table('entries')->whereIn('feed_id', $feeds)->where('published_at', '>=', $since)->count();
+
+        $cves = DB::table('cves')
+            ->whereIn('id', $this->mentions($widget, $dashboard)->select('cve_entry.cve_id'))
+            ->selectRaw('count(*) as mentioned')
+            ->selectRaw('count(case when cvss_score >= 9 then 1 end) as critical')
+            ->selectRaw('count(case when in_kev = ? then 1 end) as exploited', [true])
+            ->first();
+
+        $watchlist = DB::table('entries')
+            ->whereIn('feed_id', clone $feeds)
+            ->where('published_at', '>=', $since)
+            ->whereIn('id', $this->watchlistEntryIds($dashboard))
+            ->count();
+
+        return collect([
+            'stories' => $stories,
+            'cves' => (int) ($cves->mentioned ?? 0),
+            'critical' => (int) ($cves->critical ?? 0),
+            'exploited' => (int) ($cves->exploited ?? 0),
+            'watchlist' => $watchlist,
+        ])->map(fn (int $value, string $key) => (object) ['key' => $key, 'value' => $value])->values();
+    }
+
+    /**
+     * Notes behind the dashboard: the team's notes on a team dashboard, the notes the owner
+     * wrote on a personal one.
+     *
+     * @return Builder<EntryNote>
+     */
+    private function notesQuery(Dashboard $dashboard): Builder
+    {
+        if ($dashboard->isTeamDashboard()) {
+            return EntryNote::query()->where('team_id', $dashboard->team_id);
+        }
+
+        $owner = $this->personalOwner($dashboard);
+
+        return $owner ? EntryNote::query()->where('user_id', $owner->id) : EntryNote::query()->whereRaw('1 = 0');
+    }
+
+    /** @return Collection<int, EntryNote> */
+    private function notes(DashboardWidget $widget, Dashboard $dashboard): Collection
+    {
+        return $this->notesQuery($dashboard)
+            ->with(['entry.feed:id,title,url,site_url', 'user:id,name'])
+            ->latest('updated_at')
+            ->latest('id')
+            ->limit($widget->limit())
+            ->get();
     }
 
     /** Correlated "the viewer read this story" (NOT EXISTS stays fast with a long read history). */

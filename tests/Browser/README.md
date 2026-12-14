@@ -18,7 +18,7 @@ node tests/Browser/feeds-page-check.mjs   # delete/rename tag, unsubscribe (need
 node tests/Browser/river-check.mjs        # river marks scrolled-past stories read
 node tests/Browser/river-link-check.mjs CVE-2026-1234  # river layout: a story link on a vulnerability opens the story, Back returns (a CVE with stories)
 node tests/Browser/teams-check.mjs        # create a team, folder, invite link, team watchlist, a note; deletes it all again
-node tests/Browser/dashboard-sort-check.mjs  # team dashboard in the sidebar, drag widgets to reorder; deletes it all again
+node tests/Browser/dashboard-sort-check.mjs  # team dashboard in the sidebar; grid: edit/view line up, drag, resize, menu sizes, narrow screens; deletes it all again
 node tests/Browser/team-tags-check.mjs     # team tag from the reader, tag widget on a team dashboard, a team rule; deletes it all again
 node tests/Browser/pwa-check.mjs           # manifest, service worker, Install app, update notice, share link, offline page
 node tests/Browser/push-check.mjs          # push on/off for this device, a push channel (server needs OPENSSL_CONF on Windows)

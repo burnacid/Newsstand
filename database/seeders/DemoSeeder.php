@@ -112,13 +112,14 @@ class DemoSeeder extends Seeder
         $dashboard = $user->dashboards()->create(['name' => 'Security overview', 'description' => 'What needs attention today']);
         $user->forceFill(['default_dashboard_id' => $dashboard->id])->save();
         foreach ([
-            ['top', 'Top stories', [], 'wide'],
-            ['cves', 'Vulnerabilities', [], 'normal'],
-            ['watchlist', 'Our products', [], 'normal'],
-            ['folder', 'Security news', ['folder_id' => $security->id], 'normal'],
-            ['tag', 'To patch', ['tag_id' => $toPatch->id], 'normal'],
-        ] as $position => [$type, $title, $config, $size]) {
-            $dashboard->widgets()->create(compact('type', 'title', 'config', 'size', 'position'));
+            ['stats', 'At a glance', ['days' => 7], 12],
+            ['top', 'Top stories', [], 8],
+            ['cves', 'Vulnerabilities', [], 4],
+            ['watchlist', 'Our products', [], 4],
+            ['folder', 'Security news', ['folder_id' => $security->id], 4],
+            ['tag', 'To patch', ['tag_id' => $toPatch->id], 4],
+        ] as $position => [$type, $title, $config, $w]) {
+            $dashboard->widgets()->create(compact('type', 'title', 'config', 'w', 'position'));
         }
 
         $user->savedSearches()->create(['name' => 'zero-day', 'source' => 'all', 'query' => 'zero-day']);

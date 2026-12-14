@@ -45,9 +45,10 @@ The screenshots use sample data with fictional outlets, vendors and CVEs (see [S
 - **Rules**: "when a story matches … then highlight / tag / star / save / mark read / mute", with presets for
   exploited, critical and likely-to-be-exploited (EPSS) vulnerabilities. Teams have rules too: they run on the team's feeds and add a team tag,
   highlight for everyone or alert the team's channels.
-- **Dashboards**: widget pages (feeds, folders, searches, tags, top stories, vulnerabilities) in three widths,
-  shared with other users as viewer or editor, or published as a public read-only link. Each viewer keeps their own
-  read state. Team dashboards belong to the team: they use the team's feeds, its owners and admins manage them, and
+- **Dashboards**: widget pages laid out freely on a grid (drag to move, drag the edges to resize): feeds, folders,
+  searches, tags, starred and read-later stories, top stories, vulnerabilities, new CISA KEV entries, watched products,
+  trending vendors, counts at a glance, recent notes and your own Markdown notes. Shared with other users as viewer
+  or editor, or published as a public read-only link. Each viewer keeps their own read state. Team dashboards belong to the team: they use the team's feeds, its owners and admins manage them, and
   they stay when their creator leaves.
 - **Alerts** as push notifications, or to email, ntfy, Gotify, Slack, Teams or Discord: for watchlist stories,
   watched products newly exploited (CISA KEV), and rule matches. Never more than once per story per channel; bursts

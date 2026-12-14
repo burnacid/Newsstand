@@ -80,12 +80,13 @@ new #[Title('Dashboards')] class extends Component {
         if ($this->template === 'security') {
             // A sensible starting point; edit freely afterwards.
             $widgets = [
-                ['type' => 'top', 'title' => __('Top stories'), 'config' => ['limit' => 8], 'size' => 'wide'],
-                ['type' => 'cves', 'title' => __('Actively exploited'), 'config' => ['filter' => 'kev', 'limit' => 6], 'size' => 'normal'],
-                ['type' => 'cves', 'title' => __('Critical vulnerabilities'), 'config' => ['filter' => 'critical', 'limit' => 6], 'size' => 'normal'],
-                ['type' => 'search', 'title' => __('Ransomware'), 'config' => ['query' => 'ransomware', 'limit' => 6], 'size' => 'normal'],
+                ['type' => 'top', 'title' => __('Top stories'), 'config' => ['limit' => 8], 'w' => 8],
+                ['type' => 'cves', 'title' => __('Actively exploited'), 'config' => ['filter' => 'kev', 'limit' => 6], 'w' => 4],
+                ['type' => 'cves', 'title' => __('Critical vulnerabilities'), 'config' => ['filter' => 'critical', 'limit' => 6], 'w' => 4],
+                ['type' => 'search', 'title' => __('Ransomware'), 'config' => ['query' => 'ransomware', 'limit' => 6], 'w' => 4],
             ];
 
+            // Each goes in the first free spot: top stories and one list on top, two lists below.
             foreach ($widgets as $position => $widget) {
                 $dashboard->widgets()->create([...$widget, 'position' => $position]);
             }

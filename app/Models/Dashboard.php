@@ -45,7 +45,7 @@ class Dashboard extends Model
     /** @return HasMany<DashboardWidget, $this> */
     public function widgets(): HasMany
     {
-        return $this->hasMany(DashboardWidget::class)->orderBy('position')->orderBy('id');
+        return $this->hasMany(DashboardWidget::class)->orderBy('y')->orderBy('x')->orderBy('id');
     }
 
     /** @return BelongsToMany<User, $this> */

@@ -6,13 +6,36 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.16.0] - 2026-12-14
+
 ### Added
 
+- **Free-form dashboard layout**: in edit mode, drag a widget by its handle anywhere on a 12-column grid and resize
+  it from its sides or corners; the others make room and float up. Each widget's size menu also offers widths (a
+  quarter, a third, half, two thirds, full) and heights (short to extra tall), and the widget dialog has both.
+  Viewing uses the same layout without any script; narrow screens stack the widgets in reading order. Existing
+  dashboards keep their order and widths (normal = a third, wide = two thirds, full = the whole row).
 - **Dashboard widgets from chosen teams or folders**: search, top stories, vulnerabilities and watchlist widgets have
   an "Only from" choice. Tick one or more folders, or on a personal dashboard your own feeds or one of your teams,
   and the widget draws only from those. Leave them all unticked to use every feed, as before.
 - **Time window for the vulnerabilities widget**: the last 24 hours, 7, 14, 30 or 90 days (14 by default, as before).
   The widget's header shows the window.
+- **More dashboard widgets**:
+  - **New in CISA KEV**: the newest additions to the KEV catalog, with the date added, the CISA due date and a
+    ransomware badge, whether or not your feeds have covered them yet.
+  - **Watched products**: each product on the watchlist with the CVEs mentioned in the window (and how many are
+    exploited) and its stories.
+  - **Trending vendors**: the vendors most often affected by CVEs in the news, with a bar for each.
+  - **At a glance**: tiles counting stories, CVEs mentioned, critical, exploited and watchlist hits.
+  - **A note**: your own text in Markdown, for on-call info or runbook links. Raw HTML and unsafe links are dropped.
+  - **Read later**: the owner's read-later stories (personal dashboards).
+  - **Recent notes**: the latest notes on stories: the team's on a team dashboard, the owner's on a personal one.
+  - The vulnerabilities widget can also show CVEs **likely to be exploited** (EPSS 10% or more) or **used in
+    ransomware**, and shows the EPSS chance where it is high.
+  - Every widget with a time window (vulnerabilities, KEV, products, vendors, at a glance) offers 24 hours to 90 days.
+- Widgets scroll inside their own box when their content is taller than the widget.
+- Read-later and recent-notes widgets never appear on a dashboard's public link. Public links now also show the
+  name of a feed, folder or tag widget instead of a generic title.
 
 ### Fixed
 
@@ -596,7 +619,8 @@ First release.
 - Server-side fetches are protected against SSRF (private and reserved addresses refused, including after redirects).
 - The test suite refuses to run against a non-test database, so tests can never wipe real data.
 
-[Unreleased]: https://github.com/burnacid/Newsstand/compare/v1.15.4...HEAD
+[Unreleased]: https://github.com/burnacid/Newsstand/compare/v1.16.0...HEAD
+[1.16.0]: https://github.com/burnacid/Newsstand/compare/v1.15.4...v1.16.0
 [1.15.4]: https://github.com/burnacid/Newsstand/compare/v1.15.3...v1.15.4
 [1.15.3]: https://github.com/burnacid/Newsstand/compare/v1.15.2...v1.15.3
 [1.15.2]: https://github.com/burnacid/Newsstand/compare/v1.15.1...v1.15.2

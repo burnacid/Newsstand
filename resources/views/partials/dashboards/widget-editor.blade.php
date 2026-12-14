@@ -11,10 +11,17 @@
                 <flux:select.option value="tag">{{ $dashboard->isTeamDashboard() ? __('Stories with a team tag') : __('Tagged stories') }}</flux:select.option>
                 @unless ($dashboard->isTeamDashboard())
                     <flux:select.option value="starred">{{ __('Starred stories') }}</flux:select.option>
+                    <flux:select.option value="later">{{ __('Read later') }}</flux:select.option>
                 @endunless
                 <flux:select.option value="top">{{ __('Top stories') }}</flux:select.option>
-                <flux:select.option value="cves">{{ __('Vulnerabilities') }}</flux:select.option>
+                <flux:select.option value="cves">{{ __('Vulnerabilities in the news') }}</flux:select.option>
+                <flux:select.option value="kev">{{ __('New in CISA KEV') }}</flux:select.option>
                 <flux:select.option value="watchlist">{{ __('Watchlist stories') }}</flux:select.option>
+                <flux:select.option value="products">{{ __('Watched products') }}</flux:select.option>
+                <flux:select.option value="vendors">{{ __('Trending vendors') }}</flux:select.option>
+                <flux:select.option value="stats">{{ __('At a glance (counts)') }}</flux:select.option>
+                <flux:select.option value="notes">{{ $dashboard->isTeamDashboard() ? __('Recent team notes') : __('My recent notes') }}</flux:select.option>
+                <flux:select.option value="note">{{ __('A note (your own text)') }}</flux:select.option>
             </flux:select>
 
             @switch($wType)
@@ -46,15 +53,24 @@
                     <flux:select wire:key="w-pick-cves" wire:model="wFilter" :label="__('Which vulnerabilities')">
                         <flux:select.option value="kev">{{ __('Actively exploited (CISA KEV)') }}</flux:select.option>
                         <flux:select.option value="critical">{{ __('Critical (CVSS 9+)') }}</flux:select.option>
+                        <flux:select.option value="likely">{{ __('Likely to be exploited (EPSS 10%+)') }}</flux:select.option>
+                        <flux:select.option value="ransomware">{{ __('Used in ransomware') }}</flux:select.option>
                         <flux:select.option value="mentioned">{{ __('All mentioned in the news') }}</flux:select.option>
                     </flux:select>
-                    <flux:select wire:key="w-pick-days" wire:model="wDays" :label="__('Mentioned in the last')" data-test="widget-days">
-                        @foreach (\App\Models\DashboardWidget::CVE_DAYS as $days)
-                            <flux:select.option :value="$days">{{ $days === 1 ? __('24 hours') : trans_choice(':count day|:count days', $days) }}</flux:select.option>
-                        @endforeach
-                    </flux:select>
+                    @break
+                @case('note')
+                    <flux:textarea wire:key="w-pick-body" wire:model="wBody" :label="__('Text')" rows="8" data-test="widget-body"
+                        :description="__('Markdown: **bold**, _italic_, - lists, [links](https://…).')" />
                     @break
             @endswitch
+
+            @if (in_array($wType, \App\Models\DashboardWidget::WINDOWED_TYPES, true))
+                <flux:select wire:key="w-pick-days" wire:model="wDays" :label="$wType === 'kev' ? __('Added in the last') : __('In the last')" data-test="widget-days">
+                    @foreach (\App\Models\DashboardWidget::WINDOW_DAYS as $days)
+                        <flux:select.option :value="$days">{{ $days === 1 ? __('24 hours') : trans_choice(':count day|:count days', $days) }}</flux:select.option>
+                    @endforeach
+                </flux:select>
+            @endif
 
             @if (in_array($wType, \App\Models\DashboardWidget::SCOPED_TYPES, true) && $this->sourceOptions() !== [])
                 <flux:checkbox.group wire:key="w-pick-sources" wire:model="wSources" :label="__('Only from')" :description="__('Leave all unchecked to use every feed.')" data-test="widget-sources">
@@ -68,19 +84,33 @@
 
             @if ($dashboard->isTeamDashboard() && $wType === 'tag' && $this->options['tags']->isEmpty())
                 <flux:text size="sm">{{ __(':team has no tags yet. Team owners and admins create them on the team page.', ['team' => $dashboard->team->name]) }}</flux:text>
-            @elseif ($dashboard->isTeamDashboard() && in_array($wType, ['feed', 'folder', 'search', 'tag', 'watchlist', 'top', 'cves'], true))
-                <flux:text size="sm">{{ __('Widgets use the feeds, folders, tags and watchlist of :team.', ['team' => $dashboard->team->name]) }}</flux:text>
-            @elseif ($this->role !== 'owner' && in_array($wType, ['feed', 'folder', 'tag', 'starred'], true))
-                <flux:text size="sm">{{ __('Widgets use :name’s feeds, folders and tags.', ['name' => $dashboard->curatorName()]) }}</flux:text>
+            @elseif ($wType === 'kev')
+                <flux:text size="sm">{{ __('The whole CISA catalog, whether or not your feeds covered it yet.') }}</flux:text>
+            @elseif ($wType === 'notes' && ! $dashboard->isTeamDashboard())
+                <flux:text size="sm">{{ __('Everyone who can see this dashboard sees :name’s notes here, also private ones. Never shown on a public link.', ['name' => $dashboard->curatorName()]) }}</flux:text>
+            @elseif ($dashboard->isTeamDashboard() && ! in_array($wType, ['note', 'kev'], true))
+                <flux:text size="sm">{{ __('Widgets use the feeds, folders, tags, watchlist and notes of :team.', ['team' => $dashboard->team->name]) }}</flux:text>
+            @elseif ($this->role !== 'owner' && in_array($wType, ['feed', 'folder', 'tag', 'starred', 'later', 'products'], true))
+                <flux:text size="sm">{{ __('Widgets use :name’s feeds, folders, tags and watchlist.', ['name' => $dashboard->curatorName()]) }}</flux:text>
+            @endif
+            @if ($wType === 'later')
+                <flux:text size="sm">{{ __('Never shown on a public link.') }}</flux:text>
             @endif
 
             <flux:input wire:model="wTitle" :label="__('Title')" :placeholder="__('Optional')" />
-            <div class="grid grid-cols-2 gap-4">
-                <flux:input type="number" min="3" max="20" wire:model="wLimit" :label="__('Items')" />
-                <flux:select wire:model="wSize" :label="__('Width')" data-test="widget-size-select">
-                    <flux:select.option value="normal">{{ __('Normal') }}</flux:select.option>
-                    <flux:select.option value="wide">{{ __('Wide') }}</flux:select.option>
-                    <flux:select.option value="full">{{ __('Full width') }}</flux:select.option>
+            <div class="grid grid-cols-3 gap-4">
+                @unless (in_array($wType, \App\Models\DashboardWidget::UNCOUNTED_TYPES, true))
+                    <flux:input type="number" min="3" max="20" wire:model="wLimit" :label="__('Items')" />
+                @endunless
+<flux:select wire:model="wWidth" :label="__('Width')" data-test="widget-width-select">
+                    @foreach (collect(\App\Models\DashboardWidget::WIDTHS)->push($wWidth)->unique()->sort() as $w)
+                        <flux:select.option :value="$w">{{ \App\Models\DashboardWidget::widthLabel($w) }}</flux:select.option>
+                    @endforeach
+                </flux:select>
+                <flux:select wire:model="wHeight" :label="__('Height')" data-test="widget-height-select">
+                    @foreach (collect(\App\Models\DashboardWidget::HEIGHTS)->push($wHeight)->unique()->sort() as $h)
+                        <flux:select.option :value="$h">{{ \App\Models\DashboardWidget::heightLabel($h) }}</flux:select.option>
+                    @endforeach
                 </flux:select>
             </div>
 
