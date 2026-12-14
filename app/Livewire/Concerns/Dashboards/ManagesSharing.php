@@ -128,6 +128,16 @@ trait ManagesSharing
         unset($this->dashboard);
     }
 
+    /** Show only the stories you haven't read on the public link (or every story again). */
+    public function togglePublicUnread(): void
+    {
+        $this->authorize('manage', $this->dashboard);
+
+        $on = $this->dashboard->publicReader() === null;
+        $this->dashboard->forceFill(['public_unread_user_id' => $on ? Auth::id() : null])->save();
+        unset($this->dashboard);
+    }
+
     public function regeneratePublicLink(): void
     {
         $this->authorize('manage', $this->dashboard);

@@ -63,6 +63,10 @@
                         </flux:button>
                         <flux:button size="sm" variant="ghost" icon="arrow-path" wire:click="regeneratePublicLink" :tooltip="__('New link (the old one stops working)')" />
                     </div>
+                    @php($reader = $dashboard->publicReader())
+                    <flux:switch :checked="$reader !== null" wire:click="togglePublicUnread" data-test="public-unread-toggle"
+                        :label="$reader && $reader->id !== auth()->id() ? __('Only stories :name hasn’t read', ['name' => $reader->name]) : __('Only stories I haven’t read')"
+                        :description="__('Stories leave the link as they are read, so it works as a to-read list. Visitors can tell what has been read.')" />
                 @endif
             </div>
         </div>

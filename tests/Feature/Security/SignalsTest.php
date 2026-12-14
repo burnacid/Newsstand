@@ -16,8 +16,10 @@ use App\Services\Rules\RuleEvaluator;
 use App\Services\Security\CveExtractor;
 use App\Services\Security\KevSync;
 use App\Services\Security\NvdClient;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Livewire\Livewire;
 
@@ -103,11 +105,48 @@ it('treats a CVE ID that NVD rejects as unknown', function () {
         ->and($cve->fresh()->nvd_checked_at)->not->toBeNull();
 });
 
-it('says so when NVD rejects the API key', function () {
-    Http::fake(['*' => Http::response('', 404, ['message' => 'Invalid apiKey.'])]);
+it('looks CVEs up without an API key that NVD rejects, and says so once', function () {
+    config(['newsstand.security.nvd_api_key' => 'not-a-valid-key']);
+    Log::spy();
+    // NVD refuses the key, but answers without one.
+    Http::fake(fn ($request) => $request->hasHeader('apiKey')
+        ? Http::response('', 404, ['message' => 'Invalid apiKey.'])
+        : Http::response(securityFixture('nvd-CVE-2024-3400.json')));
     $cve = Cve::create(['cve_id' => 'CVE-2024-3400']);
 
-    expect(fn () => app(NvdClient::class)->enrich($cve))->toThrow(RuntimeException::class, 'NVD_API_KEY');
+    // The job goes back through the (now keyless) rate limiter instead of failing.
+    $job = (new EnrichCve($cve))->withFakeQueueInteractions();
+    $job->handle(app(NvdClient::class));
+    $job->assertReleased(60);
+    $job->assertNotFailed();
+
+    expect(NvdClient::apiKey())->toBeNull()
+        ->and(NvdClient::keyRejected())->toBe('Invalid apiKey.');
+
+    // Its retry, and other CVEs, go without the key; the warning isn't repeated.
+    expect(app(NvdClient::class)->enrich($cve))->toBeTrue()
+        ->and($cve->fresh()->cvss_score)->toBe(10.0);
+    Http::assertSent(fn ($request) => ! $request->hasHeader('apiKey'));
+    Log::shouldHaveReceived('warning')->once()->withArgs(fn ($message) => str_contains($message, 'NVD_API_KEY'));
+});
+
+it('tries a rejected API key again later', function () {
+    config(['newsstand.security.nvd_api_key' => 'fixed-key']);
+    Cache::put(NvdClient::KEY_REJECTED, 'Invalid apiKey.', now()->addHours(6));
+
+    expect(NvdClient::apiKey())->toBeNull();
+
+    $this->travel(7)->hours();
+
+    expect(NvdClient::apiKey())->toBe('fixed-key')
+        ->and(NvdClient::keyRejected())->toBeNull();
+});
+
+it('shows a rejected NVD API key on the health page', function () {
+    Cache::put(NvdClient::KEY_REJECTED, 'Invalid apiKey.', now()->addHours(6));
+    $this->actingAs(User::factory()->admin()->create())->get(route('admin.health'))
+        ->assertOk()
+        ->assertSee('NVD rejected the API key (Invalid apiKey.)', false);
 });
 
 it('backs off quietly when NVD rate limits us', function () {

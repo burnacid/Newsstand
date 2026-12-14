@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Models\User;
+use App\Services\Security\NvdClient;
 use Carbon\CarbonImmutable;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Foundation\Events\DiagnosingHealth;
@@ -45,7 +46,8 @@ class AppServiceProvider extends ServiceProvider
 
         // NVD allows ~5 requests / 30s without an API key and ~50 / 30s with one.
         // Spread requests out instead of allowing bursts: one every 7s without a key, one per second with.
-        RateLimiter::for('nvd', fn () => config('newsstand.security.nvd_api_key') ? Limit::perSecond(1) : Limit::perSecond(1, 7));
+        // A key NVD rejected isn't sent (see NvdClient::apiKey()), so the keyless limit applies then.
+        RateLimiter::for('nvd', fn () => NvdClient::apiKey() ? Limit::perSecond(1) : Limit::perSecond(1, 7));
 
         // Article scans: at most one request every 3 seconds per site.
         RateLimiter::for('article-scan', fn (object $job) => Limit::perSecond(1, 3)->by(

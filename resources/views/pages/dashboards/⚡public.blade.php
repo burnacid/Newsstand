@@ -3,9 +3,14 @@
 use App\Models\Dashboard;
 use App\Models\DashboardWidget;
 use App\Models\Entry;
+use App\Models\Feed;
+use App\Models\Folder;
+use App\Models\Tag;
+use App\Models\User;
+use App\Services\Dashboards\Layout as GridLayout;
 use App\Services\Dashboards\WidgetContent;
 use App\Services\Reader\EntryQuery;
-use Illuminate\Support\Str;
+use Illuminate\Support\Collection;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
@@ -35,13 +40,24 @@ new #[Layout('layouts::public')] #[Title('Shared dashboard')] class extends Comp
         return Dashboard::with(['owner', 'team', 'widgets'])->findOrFail($this->dashboardId);
     }
 
+    /** Whose unread stories the link shows; null for every story (see Dashboard::publicReader). */
+    #[Computed]
+    public function reader(): ?User
+    {
+        return $this->dashboard->publicReader();
+    }
+
     #[Computed]
     public function contents(): array
     {
         $content = app(WidgetContent::class);
 
-        return $this->dashboard->widgets
-            ->mapWithKeys(fn (DashboardWidget $w) => [$w->id => $content->for($w, null)])
+        // "Only unread": stories the owner (or the admin who turned it on) hasn't read. That user's read
+        // state is only used to filter; private widgets stay off the link (see widgets()).
+        $reader = $this->reader;
+
+        return $this->widgets
+            ->mapWithKeys(fn (DashboardWidget $w) => [$w->id => $content->for($w, $reader, $reader !== null)])
             ->all();
     }
 
@@ -53,16 +69,39 @@ new #[Layout('layouts::public')] #[Title('Shared dashboard')] class extends Comp
         return app(EntryQuery::class)->signalsFor($ids);
     }
 
+    /** Feed, folder and tag widgets name what they show; the rest have generic titles. */
     public function title(DashboardWidget $widget): string
     {
-        return $widget->title ?: match ($widget->type) {
-            'top' => __('Top stories'),
-            'cves' => __('Vulnerabilities'),
-            'search' => __('Search: :q', ['q' => $widget->config['query'] ?? '']),
-            'starred' => __('Starred'),
-            'watchlist' => __('Watchlist'),
-            default => Str::headline($widget->type),
+        if ($widget->title) {
+            return $widget->title;
+        }
+
+        $c = $widget->config;
+
+        return match ($widget->type) {
+            'feed' => Feed::find($c['feed_id'] ?? 0)?->displayTitle() ?? __('Feed'),
+            'folder' => Folder::find($c['folder_id'] ?? 0)?->name ?? __('Folder'),
+            'tag' => '#'.(Tag::find($c['tag_id'] ?? 0)?->name ?? __('tag')),
+            default => $widget->defaultTitle($this->dashboard->curatorName()),
         };
+    }
+
+    /**
+     * Where the public widgets go, in reading order.
+     *
+     * @return list<array{id: int, x: int, y: int, w: int, h: int}>
+     */
+    #[Computed]
+    public function layout(): array
+    {
+        return GridLayout::settle($this->widgets->map(fn (DashboardWidget $w) => $w->layout())->all());
+    }
+
+    /** @return Collection<int, DashboardWidget> widgets a public link shows: no working material */
+    #[Computed]
+    public function widgets(): Collection
+    {
+        return $this->dashboard->widgets->reject(fn (DashboardWidget $w) => $w->isPrivate())->values();
     }
 }; ?>
 
@@ -72,46 +111,33 @@ new #[Layout('layouts::public')] #[Title('Shared dashboard')] class extends Comp
             <div class="text-[0.7rem] font-medium tracking-[0.2em] text-zinc-500 uppercase">{{ now()->isoFormat('dddd, D MMMM YYYY') }}</div>
             <h1 class="mt-2 font-serif text-4xl font-semibold tracking-tight">{{ $this->dashboard->name }}</h1>
         </div>
-        <span class="text-sm text-zinc-500">{{ __('Curated by :name', ['name' => $this->dashboard->curatorName()]) }}</span>
+        <span class="text-sm text-zinc-500">
+            {{ __('Curated by :name', ['name' => $this->dashboard->curatorName()]) }}
+            @if ($this->reader)
+                · <span data-test="public-unread-label">{{ __('Unread stories') }}</span>
+            @endif
+        </span>
     </div>
 
-    <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        @foreach ($this->dashboard->widgets as $widget)
+    {{-- The owner's layout; private widgets are left out, so the rest float up to close the gaps. --}}
+    <div class="dash-grid-wrap"><div class="dash-grid">
+        @foreach ($this->layout as $place)
+            @php($widget = $this->widgets->firstWhere('id', $place['id']))
             @php($items = $this->contents[$widget->id] ?? collect())
-            <section wire:key="pw-{{ $widget->id }}" @class(['rounded-xl border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-800/60', 'md:col-span-2' => $widget->size !== 'normal', 'xl:col-span-3' => $widget->size === 'full'])>
-                <header class="flex items-center gap-2 border-b border-zinc-200 px-4 py-3 dark:border-zinc-700">
+            <div class="dash-cell" wire:key="pc-{{ $widget->id }}" style="--x: {{ $place['x'] }}; --y: {{ $place['y'] }}; --w: {{ $place['w'] }}; --h: {{ $place['h'] }}">
+            <section class="flex min-h-0 flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-800">
+                <header class="flex shrink-0 items-center gap-2 border-b border-zinc-200 px-4 py-3 dark:border-zinc-700">
                     <flux:icon :name="$widget->icon()" variant="micro" class="text-emerald-700 dark:text-emerald-400" />
-                    <h2 class="truncate font-serif text-lg font-semibold">{{ $this->title($widget) }}</h2>
+                    <h2 class="min-w-0 flex-1 truncate font-serif text-lg font-semibold">{{ $this->title($widget) }}</h2>
+                    @if ($widget->isWindowed())
+                        <span class="shrink-0 text-xs text-zinc-500 dark:text-zinc-400">{{ $widget->days() === 1 ? __('24h') : __(':countd', ['count' => $widget->days()]) }}</span>
+                    @endif
                 </header>
-                <div class="divide-y divide-zinc-100 dark:divide-zinc-700/60">
-                    @forelse ($items as $item)
-                        @if ($item instanceof \App\Models\Cve)
-                            <a href="{{ $item->nvdUrl() }}" target="_blank" rel="noopener noreferrer" class="flex items-center gap-2 px-4 py-2.5 hover:bg-zinc-50 dark:hover:bg-zinc-800">
-                                <span class="font-mono text-xs font-medium">{{ $item->cve_id }}</span>
-                                @if ($item->cvss_score !== null)
-                                    <flux:badge size="sm" :color="$item->color()">{{ number_format($item->cvss_score, 1) }}</flux:badge>
-                                @endif
-                                @if ($item->in_kev)
-                                    <flux:badge size="sm" color="red" variant="solid" icon="fire">{{ __('Exploited') }}</flux:badge>
-                                @endif
-                                <span class="min-w-0 flex-1 truncate text-xs text-zinc-500">{{ $item->kev_product ? $item->kev_vendor.' '.$item->kev_product : Str::limit($item->description, 60) }}</span>
-                            </a>
-                        @else
-                            <a href="{{ $item->url }}" target="_blank" rel="noopener noreferrer" class="block px-4 py-2.5 hover:bg-zinc-50 dark:hover:bg-zinc-800">
-                                <span class="flex items-center gap-1.5 text-[0.7rem] font-medium tracking-wide text-zinc-500 uppercase">
-                                    <span class="truncate">{{ $item->feed->displayTitle() }}</span>
-                                    <span>&middot;</span>
-                                    <span class="shrink-0 normal-case">{{ $item->published_at->shortRelativeToNowDiffForHumans() }}</span>
-                                </span>
-                                <span class="mt-0.5 block font-serif leading-snug font-semibold">{{ $item->title }}</span>
-                                <x-reader.signals :signals="array_merge($this->signals[$item->id] ?? [], ['sources' => 1])" class="mt-1" />
-                            </a>
-                        @endif
-                    @empty
-                        <p class="px-4 py-6 text-center text-sm text-zinc-500">{{ __('Nothing here yet.') }}</p>
-                    @endforelse
+                <div @class(['min-h-0 flex-1 overflow-y-auto', 'divide-y divide-zinc-100 dark:divide-zinc-700/60' => ! in_array($widget->type, ['stats', 'note'], true)])>
+                    @include('partials.dashboards.bodies.'.$widget->bodyView(), ['public' => true, 'unreadOnly' => $this->reader !== null])
                 </div>
             </section>
+            </div>
         @endforeach
-    </div>
+    </div></div>
 </div>

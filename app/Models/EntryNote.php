@@ -20,6 +20,12 @@ use Illuminate\Support\Facades\DB;
 #[Fillable(['entry_id', 'team_id', 'body'])]
 class EntryNote extends Model
 {
+    /** @return BelongsTo<Entry, $this> */
+    public function entry(): BelongsTo
+    {
+        return $this->belongsTo(Entry::class);
+    }
+
     /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {

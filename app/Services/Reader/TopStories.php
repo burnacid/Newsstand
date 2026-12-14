@@ -22,10 +22,17 @@ class TopStories
 
     public function __construct(private EntryQuery $query) {}
 
-    /** @return Collection<int, Entry> each with top_score and top_sources attributes */
-    public function for(User $user, int $limit = 50): Collection
+    /**
+     * @param  QueryBuilder|null  $feedIds  only these of the user's feeds (subquery); null for all of them
+     * @return Collection<int, Entry> each with top_score and top_sources attributes
+     */
+    public function for(User $user, int $limit = 50, ?QueryBuilder $feedIds = null): Collection
     {
-        return $this->rank($this->query->for($user, ReaderSource::all()), $limit);
+        return $this->rank(
+            $this->query->for($user, ReaderSource::all())
+                ->when($feedIds !== null, fn (Builder $q) => $q->whereIn('entries.feed_id', $feedIds)),
+            $limit,
+        );
     }
 
     /**
