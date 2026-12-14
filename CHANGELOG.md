@@ -14,6 +14,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - **Time window for the vulnerabilities widget**: the last 24 hours, 7, 14, 30 or 90 days (14 by default, as before).
   The widget's header shows the window.
 
+### Fixed
+
+- On SQLite, the queue worker failed now and then with "database is locked" while the web server or scheduler was
+  writing. The SQLite connection now waits up to 10 seconds for a lock (`DB_BUSY_TIMEOUT`), runs in WAL mode
+  (`DB_JOURNAL_MODE`) and starts transactions with the write lock (`DB_TRANSACTION_MODE=IMMEDIATE`). Restart the
+  queue worker to pick this up.
+
 ## [1.15.4] - 2026-12-13
 
 ### Fixed
