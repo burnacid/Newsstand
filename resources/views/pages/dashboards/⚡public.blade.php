@@ -6,6 +6,7 @@ use App\Models\Entry;
 use App\Models\Feed;
 use App\Models\Folder;
 use App\Models\Tag;
+use App\Models\User;
 use App\Services\Dashboards\Layout as GridLayout;
 use App\Services\Dashboards\WidgetContent;
 use App\Services\Reader\EntryQuery;
@@ -39,13 +40,24 @@ new #[Layout('layouts::public')] #[Title('Shared dashboard')] class extends Comp
         return Dashboard::with(['owner', 'team', 'widgets'])->findOrFail($this->dashboardId);
     }
 
+    /** Whose unread stories the link shows; null for every story (see Dashboard::publicReader). */
+    #[Computed]
+    public function reader(): ?User
+    {
+        return $this->dashboard->publicReader();
+    }
+
     #[Computed]
     public function contents(): array
     {
         $content = app(WidgetContent::class);
 
+        // "Only unread": stories the owner (or the admin who turned it on) hasn't read. That user's read
+        // state is only used to filter; private widgets stay off the link (see widgets()).
+        $reader = $this->reader;
+
         return $this->widgets
-            ->mapWithKeys(fn (DashboardWidget $w) => [$w->id => $content->for($w, null)])
+            ->mapWithKeys(fn (DashboardWidget $w) => [$w->id => $content->for($w, $reader, $reader !== null)])
             ->all();
     }
 
@@ -99,7 +111,12 @@ new #[Layout('layouts::public')] #[Title('Shared dashboard')] class extends Comp
             <div class="text-[0.7rem] font-medium tracking-[0.2em] text-zinc-500 uppercase">{{ now()->isoFormat('dddd, D MMMM YYYY') }}</div>
             <h1 class="mt-2 font-serif text-4xl font-semibold tracking-tight">{{ $this->dashboard->name }}</h1>
         </div>
-        <span class="text-sm text-zinc-500">{{ __('Curated by :name', ['name' => $this->dashboard->curatorName()]) }}</span>
+        <span class="text-sm text-zinc-500">
+            {{ __('Curated by :name', ['name' => $this->dashboard->curatorName()]) }}
+            @if ($this->reader)
+                · <span data-test="public-unread-label">{{ __('Unread stories') }}</span>
+            @endif
+        </span>
     </div>
 
     {{-- The owner's layout; private widgets are left out, so the rest float up to close the gaps. --}}
@@ -117,7 +134,7 @@ new #[Layout('layouts::public')] #[Title('Shared dashboard')] class extends Comp
                     @endif
                 </header>
                 <div @class(['min-h-0 flex-1 overflow-y-auto', 'divide-y divide-zinc-100 dark:divide-zinc-700/60' => ! in_array($widget->type, ['stats', 'note'], true)])>
-                    @include('partials.dashboards.bodies.'.$widget->bodyView(), ['public' => true])
+                    @include('partials.dashboards.bodies.'.$widget->bodyView(), ['public' => true, 'unreadOnly' => $this->reader !== null])
                 </div>
             </section>
             </div>

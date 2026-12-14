@@ -448,6 +448,63 @@ it('publishes a read-only public link', function () {
     $this->get(route('dashboards.public', $token))->assertNotFound();
 });
 
+it('shows only the owner\'s unread stories on a public link when asked', function () {
+    $read = dashStory($this->feed, 'Story the owner read');
+    $this->owner->entryStates()->attach($read->id, ['read_at' => now()]);
+    $this->viewer->entryStates()->attach($this->story->id, ['read_at' => now()]); // a member's reading doesn't count
+    dashWidget($this->dashboard, 'top');
+
+    Livewire::actingAs($this->owner)->test('pages::dashboards.show', ['dashboard' => $this->dashboard])
+        ->call('togglePublicLink')
+        ->assertSee('Only stories I haven’t read')
+        ->call('togglePublicUnread');
+    $dashboard = $this->dashboard->fresh();
+    expect($dashboard->public_unread_user_id)->toBe($this->owner->id);
+
+    auth()->logout();
+    $this->get(route('dashboards.public', $dashboard->share_token))
+        ->assertOk()
+        ->assertSee('Unread stories')
+        ->assertSee('Zero-day in VPN')
+        ->assertDontSee('Story the owner read');
+
+    // Off again: every story.
+    Livewire::actingAs($this->owner)->test('pages::dashboards.show', ['dashboard' => $this->dashboard])->call('togglePublicUnread');
+    expect($this->dashboard->fresh()->public_unread_user_id)->toBeNull();
+    auth()->logout();
+    $this->get(route('dashboards.public', $dashboard->share_token))
+        ->assertSee('Story the owner read')
+        ->assertDontSee('Unread stories');
+});
+
+it('uses the admin\'s read state on a team dashboard\'s public link, while they manage it', function () {
+    $team = Team::query()->forceCreate(['name' => 'Blue team']);
+    $team->members()->attach([$this->owner->id => ['role' => 'owner'], $this->editor->id => ['role' => 'admin']]);
+    $team->subscriptions()->create(['feed_id' => $this->feed->id]);
+    $board = $this->owner->dashboards()->create(['name' => 'Team board', 'team_id' => $team->id]);
+    dashWidget($board, 'feed', ['feed_id' => $this->feed->id]);
+    $board->forceFill(['share_token' => str_repeat('t', 40)])->save();
+    $this->editor->entryStates()->attach($this->story->id, ['read_at' => now()]);
+
+    Livewire::actingAs($this->editor)->test('pages::dashboards.show', ['dashboard' => $board])->call('togglePublicUnread');
+    expect($board->fresh()->public_unread_user_id)->toBe($this->editor->id);
+
+    // Another admin sees whose reading it follows.
+    Livewire::actingAs($this->owner)->test('pages::dashboards.show', ['dashboard' => $board])
+        ->assertSee('Only stories Eddie Editor hasn’t read');
+
+    auth()->logout();
+    $this->get(route('dashboards.public', $board->share_token))->assertDontSee('Zero-day in VPN')->assertSee('All caught up here.');
+
+    // No longer an admin: the link shows everything again.
+    $team->members()->updateExistingPivot($this->editor->id, ['role' => 'member']);
+    $this->get(route('dashboards.public', $board->share_token))->assertSee('Zero-day in VPN');
+
+    // Members who don't manage the dashboard can't change it.
+    Livewire::actingAs($this->viewer)->test('pages::dashboards.show', ['dashboard' => $this->dashboard])
+        ->call('togglePublicUnread')->assertForbidden();
+});
+
 it('only lets owners manage the public link', function () {
     Livewire::actingAs($this->editor)->test('pages::dashboards.show', ['dashboard' => $this->dashboard])
         ->call('togglePublicLink')->assertForbidden();

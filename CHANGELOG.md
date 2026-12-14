@@ -34,6 +34,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
     ransomware**, and shows the EPSS chance where it is high.
   - Every widget with a time window (vulnerabilities, KEV, products, vendors, at a glance) offers 24 hours to 90 days.
 - Widgets scroll inside their own box when their content is taller than the widget.
+- **Unread-only public links**: under the public link in the Share dialog, "Only stories I haven't read" makes the
+  link show only stories you haven't read yet, so it works as a to-read list (for example on a wall screen).
+  On a team dashboard it follows the owner or admin who turned it on, and shows every story again once they no
+  longer manage the dashboard. The link says "Unread stories" while it is on. Off by default.
 - Read-later and recent-notes widgets never appear on a dashboard's public link. Public links now also show the
   name of a feed, folder or tag widget instead of a generic title.
 

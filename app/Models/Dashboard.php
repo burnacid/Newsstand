@@ -24,6 +24,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $name
  * @property string|null $description
  * @property string|null $share_token
+ * @property int|null $public_unread_user_id the public link shows only stories this user hasn't read
  */
 #[Fillable(['name', 'description', 'team_id'])]
 class Dashboard extends Model
@@ -89,6 +90,23 @@ class Dashboard extends Model
     public function curatorName(): string
     {
         return $this->team->name ?? $this->owner->name ?? __('Newsstand');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function publicUnreadUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'public_unread_user_id');
+    }
+
+    /**
+     * Whose read state the public link filters by: the person who turned "only unread" on, as long as
+     * they still manage this dashboard. Null shows every story.
+     */
+    public function publicReader(): ?User
+    {
+        $user = $this->publicUnreadUser;
+
+        return $user && $this->roleOf($user) === 'owner' ? $user : null;
     }
 
     public function publicUrl(): ?string

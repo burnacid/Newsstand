@@ -24,5 +24,5 @@
         </button>
     @endif
 @empty
-    <p class="px-4 py-6 text-center text-sm text-zinc-500">{{ ! $public && $unreadOnly ? __('All caught up here.') : __('Nothing here yet.') }}</p>
+    <p class="px-4 py-6 text-center text-sm text-zinc-500">{{ ($unreadOnly ?? false) ? __('All caught up here.') : __('Nothing here yet.') }}</p>
 @endforelse
