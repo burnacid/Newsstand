@@ -200,7 +200,7 @@ All Newsstand settings are in `config/newsstand.php`, most with an environment v
 | `NEWSSTAND_BACKUP_DAILY` | `true` | Nightly backup at 02:30 into `storage/app/backups` (see Backups) |
 | `NEWSSTAND_BACKUP_KEEP` | `7` | How many nightly backups to keep |
 | `NEWSSTAND_UNREAD_MAX_AGE_DAYS` | `30` | Older stories never count as unread |
-| `NVD_API_KEY` | none | Higher NVD rate limits for CVSS lookups ([request one](https://nvd.nist.gov/developers/request-an-api-key)) |
+| `NVD_API_KEY` | none | Higher NVD rate limits for CVSS lookups ([request one](https://nvd.nist.gov/developers/request-an-api-key); it works once activated from NVD's email). A key NVD rejects is skipped for 6 hours and shown on the Health page |
 | `NEWSSTAND_KEV_URL` | CISA's official GitHub copy | Source of the Known Exploited Vulnerabilities catalog |
 | `NEWSSTAND_EPSS_URL` | FIRST's EPSS API | Source of EPSS scores |
 | `NEWSSTAND_ALERTS_ALLOW_PRIVATE` | `false` | Allow alert channels on LAN addresses (self-hosted ntfy/Gotify); also under Administration → Settings |

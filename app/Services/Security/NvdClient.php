@@ -6,7 +6,9 @@ use App\Exceptions\NvdRateLimited;
 use App\Models\Cve;
 use App\Models\CveProduct;
 use App\Support\ProductName;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use RuntimeException;
 
@@ -16,12 +18,36 @@ class NvdClient
     /** Preferred CVSS versions, newest first. */
     private const METRICS = ['cvssMetricV40', 'cvssMetricV31', 'cvssMetricV30', 'cvssMetricV2'];
 
+    /** Cache key set while NVD rejects the configured API key; holds NVD's reason. */
+    public const KEY_REJECTED = 'nvd.api_key_rejected';
+
+    /** How long to go without a rejected key before trying it again (e.g. after it was fixed or activated). */
+    private const REJECTED_FOR_HOURS = 6;
+
+    /** The API key to send: the configured one, unless NVD rejected it recently. */
+    public static function apiKey(): ?string
+    {
+        $key = config('newsstand.security.nvd_api_key');
+
+        return is_string($key) && $key !== '' && ! Cache::has(self::KEY_REJECTED) ? $key : null;
+    }
+
+    /** NVD's reason for rejecting the configured API key, while lookups run without it. */
+    public static function keyRejected(): ?string
+    {
+        $reason = Cache::get(self::KEY_REJECTED);
+
+        return is_string($reason) ? $reason : null;
+    }
+
     /** @return bool whether NVD knows the CVE */
     public function enrich(Cve $cve): bool
     {
+        $key = self::apiKey();
+
         $response = Http::withUserAgent(config('newsstand.fetch.user_agent'))
             ->timeout(30)
-            ->withHeaders(array_filter(['apiKey' => config('newsstand.security.nvd_api_key')]))
+            ->withHeaders(array_filter(['apiKey' => $key]))
             ->get(config('newsstand.security.nvd_url'), ['cveId' => $cve->cve_id]);
 
         if ($response->status() === 403 || $response->status() === 429) {
@@ -32,7 +58,19 @@ class NvdClient
         $message = $response->status() === 404 ? $response->header('message') : '';
 
         if (stripos($message, 'apiKey') !== false) {
-            throw new RuntimeException("NVD rejected the API key ({$message}); check NVD_API_KEY.");
+            if ($key === null) {
+                throw new RuntimeException("NVD rejected the request ({$message}).");
+            }
+
+            // A bad key would fail every lookup. Look up without it (at the keyless rate) and say so once,
+            // not once per CVE; the key is tried again after a while, so fixing or activating it is picked up.
+            if (Cache::add(self::KEY_REJECTED, $message, now()->addHours(self::REJECTED_FOR_HOURS))) {
+                Log::warning("NVD rejected the API key ({$message}); looking up CVEs without it for the next "
+                    .self::REJECTED_FOR_HOURS.' hours. Check NVD_API_KEY: a new key only works once it is activated from NVD\'s email.');
+            }
+
+            // The keyless limit is stricter: go back through the rate limiter rather than retrying right away.
+            throw new NvdRateLimited("NVD rejected the API key ({$message}); retrying without it.");
         }
 
         $invalidId = stripos($message, 'cveId') !== false;

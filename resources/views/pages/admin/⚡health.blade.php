@@ -8,6 +8,7 @@ use App\Models\Setting;
 use App\Models\User;
 use App\Services\Maintenance\DatabaseStats;
 use App\Services\Maintenance\EntryPruner;
+use App\Services\Security\NvdClient;
 use Flux\Flux;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -48,6 +49,7 @@ new #[Title('Health · Administration')] class extends Component {
             'feed_errors' => Feed::where('error_count', '>', 0)->whereHas('subscriptions')->count(),
             'nvd_pending' => Cve::whereNull('cvss_score')->whereHas('entries', fn ($q) => $q->where('published_at', '>=', now()->subDays(30)))->count(),
             'nvd_key' => (bool) config('newsstand.security.nvd_api_key'),
+            'nvd_key_rejected' => NvdClient::keyRejected(),
             'backup' => $this->lastBackup(),
         ];
     }
@@ -201,7 +203,11 @@ new #[Title('Health · Administration')] class extends Component {
                 [__('Queue'), $c['queue']['ok'], $c['queue']['pending'] === null ? __('can’t reach the :driver queue', ['driver' => $c['queue']['driver']]) : trans_choice(':count job waiting (:driver)|:count jobs waiting (:driver)', $c['queue']['pending'], ['driver' => $c['queue']['driver']])],
                 [__('Failed jobs'), $c['failed'] === 0, trans_choice(':count failed job|:count failed jobs', $c['failed'])],
                 [__('CISA KEV'), $c['kev']['ok'], $c['kev']['at'] ? __(':count entries, synced :time', ['count' => number_format($c['kev']['count']), 'time' => $c['kev']['at']->diffForHumans()]) : __('not synced yet')],
-                [__('NVD scores'), $c['nvd_pending'] < 50, trans_choice(':count CVE waiting for a score|:count CVEs waiting for a score', $c['nvd_pending']).($c['nvd_key'] ? '' : ' · '.__('no API key'))],
+                [__('NVD scores'), $c['nvd_pending'] < 50 && ! $c['nvd_key_rejected'], trans_choice(':count CVE waiting for a score|:count CVEs waiting for a score', $c['nvd_pending']).match (true) {
+                    $c['nvd_key_rejected'] !== null => ' · '.__('NVD rejected the API key (:reason); looking up without it. Check NVD_API_KEY.', ['reason' => $c['nvd_key_rejected']]),
+                    $c['nvd_key'] => '',
+                    default => ' · '.__('no API key'),
+                }],
                 [__('Feeds'), $c['feed_errors'] === 0, trans_choice(':count feed with errors|:count feeds with errors', $c['feed_errors'])],
                 [__('Backups'), $c['backup']['ok'], match (true) {
                     $c['backup']['at'] !== null => __('last :time (:size)', ['time' => $c['backup']['at']->diffForHumans(), 'size' => Number::fileSize($c['backup']['bytes'], 1)]).($c['backup']['daily'] ? '' : ' · '.__('nightly backups are off')),

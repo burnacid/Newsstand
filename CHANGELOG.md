@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.15.4] - 2026-12-13
+
+### Fixed
+
+- An NVD API key that NVD rejects ("Invalid apiKey.") no longer fails every CVE lookup with an error. Lookups carry
+  on without the key, at the slower keyless rate, with one warning in the log; the Health page shows that the key
+  was rejected. The key is tried again every 6 hours, so a fixed or newly activated key is picked up by itself.
+
 ## [1.15.3] - 2026-12-13
 
 ### Changed
@@ -573,7 +581,8 @@ First release.
 - Server-side fetches are protected against SSRF (private and reserved addresses refused, including after redirects).
 - The test suite refuses to run against a non-test database, so tests can never wipe real data.
 
-[Unreleased]: https://github.com/burnacid/Newsstand/compare/v1.15.3...HEAD
+[Unreleased]: https://github.com/burnacid/Newsstand/compare/v1.15.4...HEAD
+[1.15.4]: https://github.com/burnacid/Newsstand/compare/v1.15.3...v1.15.4
 [1.15.3]: https://github.com/burnacid/Newsstand/compare/v1.15.2...v1.15.3
 [1.15.2]: https://github.com/burnacid/Newsstand/compare/v1.15.1...v1.15.2
 [1.15.1]: https://github.com/burnacid/Newsstand/compare/v1.15.0...v1.15.1
