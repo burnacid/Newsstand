@@ -48,8 +48,23 @@
                         <flux:select.option value="critical">{{ __('Critical (CVSS 9+)') }}</flux:select.option>
                         <flux:select.option value="mentioned">{{ __('All mentioned in the news') }}</flux:select.option>
                     </flux:select>
+                    <flux:select wire:key="w-pick-days" wire:model="wDays" :label="__('Mentioned in the last')" data-test="widget-days">
+                        @foreach (\App\Models\DashboardWidget::CVE_DAYS as $days)
+                            <flux:select.option :value="$days">{{ $days === 1 ? __('24 hours') : trans_choice(':count day|:count days', $days) }}</flux:select.option>
+                        @endforeach
+                    </flux:select>
                     @break
             @endswitch
+
+            @if (in_array($wType, \App\Models\DashboardWidget::SCOPED_TYPES, true) && $this->sourceOptions() !== [])
+                <flux:checkbox.group wire:key="w-pick-sources" wire:model="wSources" :label="__('Only from')" :description="__('Leave all unchecked to use every feed.')" data-test="widget-sources">
+                    <div class="max-h-48 space-y-2 overflow-y-auto pe-1">
+                        @foreach ($this->sourceOptions() as $key => $label)
+                            <flux:checkbox :value="$key" :label="$label" />
+                        @endforeach
+                    </div>
+                </flux:checkbox.group>
+            @endif
 
             @if ($dashboard->isTeamDashboard() && $wType === 'tag' && $this->options['tags']->isEmpty())
                 <flux:text size="sm">{{ __(':team has no tags yet. Team owners and admins create them on the team page.', ['team' => $dashboard->team->name]) }}</flux:text>
