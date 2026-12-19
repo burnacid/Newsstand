@@ -30,7 +30,7 @@ COPY public ./public
 RUN npm run build
 
 # --- Runtime ------------------------------------------------------------------
-FROM dunglas/frankenphp:1-php8.4-bookworm
+FROM dunglas/frankenphp:1-php8.4-trixie
 
 ARG VERSION=dev
 LABEL org.opencontainers.image.title="Newsstand" \
@@ -39,8 +39,10 @@ LABEL org.opencontainers.image.title="Newsstand" \
       org.opencontainers.image.source="https://github.com/burnacid/Newsstand" \
       org.opencontainers.image.url="https://hub.docker.com/r/burnacid/newsstand"
 
+# The upgrade pulls in Debian security fixes released after the base image was built.
 RUN install-php-extensions pdo_pgsql pdo_mysql redis pcntl intl zip opcache bcmath \
     && apt-get update \
+    && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends gosu \
     && rm -rf /var/lib/apt/lists/* \
     && gosu nobody true

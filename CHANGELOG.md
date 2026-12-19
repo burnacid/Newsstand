@@ -6,6 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+
+- The Docker image is now based on Debian 13 (was Debian 12).
+
+### Security
+
+- Updated Guzzle and the Symfony components, which fixes the known security advisories in them. `composer audit`
+  reports no vulnerabilities.
+- The Docker image installs the latest Debian security updates when it is built, instead of only those in its base
+  image.
+
 ## [1.16.0] - 2026-12-14
 
 ### Added
