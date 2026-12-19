@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.16.1] - 2026-12-19
+
 ### Changed
 
 - The Docker image is now based on Debian 13 (was Debian 12).
@@ -634,7 +636,8 @@ First release.
 - Server-side fetches are protected against SSRF (private and reserved addresses refused, including after redirects).
 - The test suite refuses to run against a non-test database, so tests can never wipe real data.
 
-[Unreleased]: https://github.com/burnacid/Newsstand/compare/v1.16.0...HEAD
+[Unreleased]: https://github.com/burnacid/Newsstand/compare/v1.16.1...HEAD
+[1.16.1]: https://github.com/burnacid/Newsstand/compare/v1.16.0...v1.16.1
 [1.16.0]: https://github.com/burnacid/Newsstand/compare/v1.15.4...v1.16.0
 [1.15.4]: https://github.com/burnacid/Newsstand/compare/v1.15.3...v1.15.4
 [1.15.3]: https://github.com/burnacid/Newsstand/compare/v1.15.2...v1.15.3
