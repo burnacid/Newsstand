@@ -6,6 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.16.3] - 2026-12-30
+
+### Security
+
+- Updated the PHP packages with known security advisories, among them a high-severity one in the email address
+  validator that could be used to inject mail commands. `composer audit` reports no vulnerabilities.
+- Updated Vite+, the front-end build tool, to 1.12.0, which fixes several vulnerabilities in it. They affect
+  development and builds, not a running Newsstand. `npm audit` reports no vulnerabilities.
+
 ## [1.16.2] - 2026-12-30
 
 ### Security
