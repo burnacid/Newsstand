@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.16.2] - 2026-12-30
+
+### Security
+
+- Updated Livewire to 4.4.14, which fixes a critical vulnerability that let attackers run code on the server through
+  paginated components (GHSA-cj62-77f8-5j8p).
+
 ## [1.16.1] - 2026-12-19
 
 ### Changed
@@ -636,7 +643,8 @@ First release.
 - Server-side fetches are protected against SSRF (private and reserved addresses refused, including after redirects).
 - The test suite refuses to run against a non-test database, so tests can never wipe real data.
 
-[Unreleased]: https://github.com/burnacid/Newsstand/compare/v1.16.1...HEAD
+[Unreleased]: https://github.com/burnacid/Newsstand/compare/v1.16.2...HEAD
+[1.16.2]: https://github.com/burnacid/Newsstand/compare/v1.16.1...v1.16.2
 [1.16.1]: https://github.com/burnacid/Newsstand/compare/v1.16.0...v1.16.1
 [1.16.0]: https://github.com/burnacid/Newsstand/compare/v1.15.4...v1.16.0
 [1.15.4]: https://github.com/burnacid/Newsstand/compare/v1.15.3...v1.15.4
